@@ -65,9 +65,12 @@ echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$re
 readonly $inputLines = "POST /books\r\nGET /search?q=café&tag=kin&tag=routes\n\n"
     . "DELETE /authors\r\nGET /missing\nGET books\n";
 echo "\nRequest lines\n";
-echo match (RequestLines::report($router, $detailed, $inputLines)) {
-    Ok($lines) => $lines,
-    Err($error) => "Request line regex failed\n",
+echo match (RequestLines::create()) {
+    Ok($reader) => match ($reader->report($router, $detailed, $inputLines)) {
+        Ok($lines) => $lines,
+        Err($failure) => "Request line regex failed\n",
+    },
+    Err($error) => "Could not compile request line patterns\n",
 };
 echo "\n";
 
