@@ -18,14 +18,19 @@ final class Router
         };
     }
 
-    public function listing(): String
+    public function listing(Map<String, ?String> $labels = []): String
     {
         if ($this->routes->isEmpty()) { return "No routes registered.\n"; }
         $paths = $this->routes->count();
         MutableList<String> $rows = [];
         foreach ($this->routes as $path => $methods) {
             foreach ($methods as $method => $handler) {
-                $rows->append("{$method} {$path} -> {$handler}");
+                // Only a missing key falls back to the handler name.
+                ?String $label = $labels[$handler] ?? $handler;
+                $rows->append(match ($label) {
+                    null => "{$method} {$path}",
+                    String $name => "{$method} {$path} -> {$name}",
+                });
             }
         }
 

@@ -55,4 +55,8 @@ foreach ([[], $requests->append(value: '/health')] as $batch) {
 $result = $masked->describe($router->resolve($postHome));
 echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$result}\n";
 
-echo $router->listing();
+echo $router->listing(labels: [
+    'books.index' => 'Browse books',
+    'books.create' => 'Create a book',
+    'health' => null
+]);
