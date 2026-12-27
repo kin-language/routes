@@ -1,7 +1,9 @@
 namespace App\Routing;
 
-function metrics(Int $hits, Int $total): Result<String, ArithmeticFailure>
+function metrics(MatchCounts $counts): Result<String, ArithmeticFailure>
 {
+    $hits = $counts->hits;
+    $total = $counts->total;
     $rate = ($hits * 100d)->tryDivide($total, scale: 2, rounding: RoundingMode::HalfEven)?;
     $missRate = 100d - $rate;
     $report = "Match rate: {$hits}/{$total} ({$rate}%)\nMiss rate: {$missRate}%\n";

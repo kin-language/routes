@@ -1,0 +1,17 @@
+namespace App\Routing;
+
+#[Record]
+final class MatchCounts
+{
+    public Int $hits;
+    public Int $total;
+
+    #[Validate]
+    private static function validate(Int $hits, Int $total): ?CountError
+    {
+        if ($hits < 0 || $hits > $total) {
+            return CountError::InvalidCounts($hits, $total);
+        }
+        return null;
+    }
+}

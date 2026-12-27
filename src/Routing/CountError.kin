@@ -1,0 +1,6 @@
+namespace App\Routing;
+
+enum CountError
+{
+    case InvalidCounts(Int $hits, Int $total);
+}

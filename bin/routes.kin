@@ -1,5 +1,7 @@
+use App\Routing\CountError;
 use App\Routing\HideMethods;
 use App\Routing\HttpMethod;
+use App\Routing\MatchCounts;
 use App\Routing\Request;
 use App\Routing\RequestLines;
 use App\Routing\RoutePresenter;
@@ -47,11 +49,14 @@ foreach ([[], $requests->append(value: '/health')] as $batch) {
         }
         echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";
     }
-    echo match (metrics($hits, $batch->count())) {
-        Ok($report) => $report,
-        Err(ArithmeticFailure::DivisionByZero) => "Match rate: N/A (no requests)\n",
-        Err(ArithmeticFailure::InexactDivision) => "Match rate: N/A (inexact division)\n",
-        Err(ArithmeticFailure::DecimalLimitExceeded) => "Match rate: N/A (decimal limit exceeded)\n",
+    echo match (MatchCounts::create(hits: $hits, total: $batch->count())) {
+        Ok($counts) => match (metrics($counts)) {
+            Ok($report) => $report,
+            Err(ArithmeticFailure::DivisionByZero) => "Match rate: N/A (no requests)\n",
+            Err(ArithmeticFailure::InexactDivision) => "Match rate: N/A (inexact division)\n",
+            Err(ArithmeticFailure::DecimalLimitExceeded) => "Match rate: N/A (decimal limit exceeded)\n",
+        },
+        Err(CountError::InvalidCounts($badHits, $total)) => "Invalid match count: {$badHits}/{$total}\n",
     };
     $method = $lastMiss?->method->value ?? 'none';
     $path = $lastMiss?->path;

@@ -1,0 +1,24 @@
+use App\Routing\CountError;
+use App\Routing\MatchCounts;
+
+function describe(Result<MatchCounts, CountError> $result): String
+{
+    return match ($result) {
+        Ok($counts) => "Accepted: {$counts->hits}/{$counts->total}\n",
+        Err(CountError::InvalidCounts($hits, $total)) => "Rejected: {$hits}/{$total}\n",
+    };
+}
+
+function corrections(): Result<String, CountError>
+{
+    $batch = MatchCounts::create(hits: 6, total: 9)?;
+    $rejected = describe($batch->with(total: 5));
+    $corrected = describe($batch->with(total: 5, hits: 5));
+    return Ok($rejected . $corrected . "Original: {$batch->hits}/{$batch->total}\n");
+}
+
+echo describe(MatchCounts::create(hits: -1, total: 9));
+echo match (corrections()) {
+    Ok($report) => $report,
+    Err($error) => "Invalid starting counts\n",
+};

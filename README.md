@@ -14,7 +14,11 @@ Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.k
 
 [StatusCode](src/Routing/StatusCode.kin) returns an `Int` for counting hits. [ShowMethods](src/Routing/ShowMethods.kin) and [HideMethods](src/Routing/HideMethods.kin) return a `String` that lists allowed methods or masks a method mismatch as a 404.
 
-The [metrics helper](src/Routing/helpers.kin) calculates the match rate. [Page::split](src/Routing/Page.kin) groups the listing into pages of four rows. Its generic method accepts strings or immutable records such as `Request`.
+The [metrics helper](src/Routing/helpers.kin) takes a validated [MatchCounts](src/Routing/MatchCounts.kin) record. `#[Validate]` rejects negative hits and counts above the batch total. Zero hits out of zero requests is a valid empty batch, so the report shows `N/A`.
+
+The [counts example](bin/counts.kin) starts with 6 hits out of 9 requests. `$batch->with(total: 5)` fails because 6 hits no longer fit. `$batch->with(total: 5, hits: 5)` succeeds because Kin validates the final pair. Neither update changes the original.
+
+[Page::split](src/Routing/Page.kin) groups the listing into pages of four rows. Its generic method accepts strings or immutable records such as `Request`.
 
 Each batch reports its last unmatched request, or `none` if every request matched or the batch was empty. In `$lastMiss?->method->value`, only the request can be null. Every request has an HTTP method.
 
@@ -33,6 +37,9 @@ The regex example needs `g++`, `binutils` and `libre2-dev` on Debian. With Kin a
 ```sh
 kin build bin/routes.kin
 ./build/routes
+
+kin build bin/counts.kin
+./build/counts
 ```
 
 Kin reads the local PSR-4 mapping in [composer.json](composer.json) directly. No Composer install is needed.
