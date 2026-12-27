@@ -2,6 +2,8 @@
 
 Start with [bin/routes.kin](bin/routes.kin). It registers five paths, runs example requests in memory and prints a paginated route listing. No web server is involved.
 
+The batch is a `List<String | Request>`. A bare path such as `'/authors'` uses GET. A [Request](src/Routing/Request.kin) supplies its own method. A typed `match` converts both forms to requests before routing.
+
 [Router](src/Routing/Router.kin) returns a [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin) because this example uses handler names. `Matched` carries the name. The return type tells Kin which `NotFound` to use even though that case has no fields.
 
 Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.kin) from its [response policy](src/Routing/ResponsePolicy.kin).

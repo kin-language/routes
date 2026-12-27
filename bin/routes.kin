@@ -20,23 +20,27 @@ readonly $router = new Router([
 ]);
 
 readonly $postHome = $create->with(path: '/');
-readonly $requests = [
+readonly List<String | Request> $requests = [
     $home,
     $create,
     $postHome,
     $index->with(method: HttpMethod::Delete),
-    $index->with(path: '/missing'),
+    '/missing',
     $index,
-    new Request('/authors'),
-    new Request('/search')
+    '/authors',
+    '/search'
 ];
 readonly $detailed = new RoutePresenter(policy: new ShowMethods());
 readonly $masked = new RoutePresenter(policy: new HideMethods());
 readonly $status = new RoutePresenter(policy: new StatusCode());
 
-foreach ([[], $requests->append(value: new Request('/health'))] as $batch) {
+foreach ([[], $requests->append(value: '/health')] as $batch) {
     $hits = 0;
-    foreach ($batch as $request) {
+    foreach ($batch as $input) {
+        $request = match ($input) {
+            String $path => new Request($path),
+            Request $explicit => $explicit,
+        };
         $route = $router->resolve($request);
         if ($status->describe($route) == 200) { $hits = $hits + 1; }
         echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";
