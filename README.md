@@ -4,7 +4,7 @@ Start with [bin/routes.kin](bin/routes.kin). It registers five paths, runs examp
 
 [Router](src/Routing/Router.kin) returns a [RouteOutcome](src/Routing/RouteOutcome.kin). The [presenter](src/Routing/RoutePresenter.kin) uses a response policy to show allowed methods or mask a method mismatch as a 404.
 
-The [helpers](src/Routing/helpers.kin) calculate the match rate and split the route listing into [pages](src/Routing/Page.kin). `paginate<T: Immutable>` works with strings or immutable records such as `Request`.
+The [metrics helper](src/Routing/helpers.kin) calculates the match rate. [Page::split](src/Routing/Page.kin) groups the listing into pages of four rows. Its generic method accepts strings or immutable records such as `Request`.
 
 With Kin and the Blood SDK on your path, run from the project root:
 

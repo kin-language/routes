@@ -31,7 +31,7 @@ final class Router
 
         $listing = "Registered paths: {$paths}\n";
         $position = 0;
-        foreach (paginate($rows->freeze(), perPage: 4) as $page) {
+        foreach (Page::split($rows->freeze(), perPage: 4) as $page) {
             $listing = $listing . "\nRoutes (page {$page->number})\n";
             foreach ($page->items as $row) {
                 $position = $position + 1;

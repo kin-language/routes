@@ -5,4 +5,19 @@ final class Page<T: Immutable>
 {
     public Int $number;
     public List<T> $items;
+
+    public static function split<U: Immutable>(List<U> $items, Int $perPage): List<Page<U>>
+    {
+        if ($perPage < 1) { return []; }
+        MutableList<Page<U>> $pages = [];
+        MutableList<U> $current = [];
+        foreach ($items as $index => $item) {
+            $current->append($item);
+            if ($current->count() == $perPage || $index + 1 == $items->count()) {
+                $pages->append(new Page($pages->count() + 1, $current->freeze()));
+                $current->clear();
+            }
+        }
+        return $pages->freeze();
+    }
 }
