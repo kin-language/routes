@@ -1,0 +1,8 @@
+namespace App\Routing;
+
+enum RouteOutcome
+{
+    case Matched(String $handler);
+    case NotFound(String $path);
+    case MethodNotAllowed(String $path, HttpMethod $attempted, List<String> $allowed);
+}

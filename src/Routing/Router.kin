@@ -1,0 +1,40 @@
+namespace App\Routing;
+
+final class Router
+{
+    public function __construct(private readonly Map<String, Map<String, String>> $routes) {}
+
+    public function resolve(Request $request): RouteOutcome
+    {
+        $methods = $this->routes[$request->path] ?? [];
+        if ($methods->isEmpty()) {
+            return RouteOutcome::NotFound($request->path);
+        }
+        return match ($methods[$request->method->value]) {
+            Some($handler) => RouteOutcome::Matched($handler),
+            None => RouteOutcome::MethodNotAllowed(
+                allowed: $methods->keys(), path: $request->path, attempted: $request->method
+            ),
+        };
+    }
+
+    public function listing(): String
+    {
+        if ($this->routes->isEmpty()) { return "No routes registered.\n"; }
+        $paths = $this->routes->count();
+        $listing = "Registered paths: {$paths}\n";
+        $perPage = 4;
+        $position = 0;
+        foreach ($this->routes as $path => $methods) {
+            foreach ($methods as $method => $handler) {
+                if ($position % $perPage == 0) {
+                    $page = intdiv($position, $perPage) + 1;
+                    $listing = $listing . "\nRoutes (page {$page})\n";
+                }
+                $position = $position + 1;
+                $listing = $listing . "{$position}. {$method} {$path} -> {$handler}\n";
+            }
+        }
+        return $listing;
+    }
+}

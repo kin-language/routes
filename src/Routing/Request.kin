@@ -1,0 +1,8 @@
+namespace App\Routing;
+
+#[Record]
+final class Request
+{
+    public String $path;
+    #[DefaultValue(HttpMethod::Get)] public HttpMethod $method;
+}

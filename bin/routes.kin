@@ -1,0 +1,56 @@
+use App\Routing\HideMethods;
+use App\Routing\HttpMethod;
+use App\Routing\Request;
+use App\Routing\RouteOutcome;
+use App\Routing\RoutePresenter;
+use App\Routing\Router;
+use App\Routing\ShowMethods;
+use function App\Routing\metrics;
+
+readonly $index = new Request(path: '/books');
+readonly $create = new Request(method: HttpMethod::Post, path: '/books');
+readonly $home = $index->with(path: '/');
+
+readonly $router = new Router([
+    '/' => ['GET' => 'home'],
+    '/books' => ['GET' => 'books.index', 'POST' => 'books.create'],
+    '/authors' => ['GET' => 'authors.index'],
+    '/search' => ['GET' => 'search'],
+    '/health' => ['GET' => 'health']
+]);
+
+readonly $postHome = $create->with(path: '/');
+readonly $requests = [
+    $home,
+    $create,
+    $postHome,
+    $index->with(method: HttpMethod::Delete),
+    $index->with(path: '/missing'),
+    $index,
+    new Request('/authors'),
+    new Request('/search')
+];
+readonly $detailed = new RoutePresenter(policy: new ShowMethods());
+readonly $masked = new RoutePresenter(policy: new HideMethods());
+foreach ([[], $requests->append(value: new Request('/health'))] as $batch) {
+    $hits = 0;
+    foreach ($batch as $request) {
+        $route = $router->resolve($request);
+        $hits = $hits + match ($route) {
+            RouteOutcome::Matched($handler) => 1,
+            RouteOutcome::NotFound($path) => 0,
+            RouteOutcome::MethodNotAllowed($path, $attempted, $allowed) => 0,
+        };
+        echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";
+    }
+    echo match (metrics($hits, $batch->count())) {
+        Ok($report) => $report,
+        Err(ArithmeticFailure::DivisionByZero) => "Match rate: N/A (no requests)\n",
+        Err(ArithmeticFailure::InexactDivision) => "Match rate: N/A (inexact division)\n",
+        Err(ArithmeticFailure::DecimalLimitExceeded) => "Match rate: N/A (decimal limit exceeded)\n",
+    };
+}
+$result = $masked->describe($router->resolve($postHome));
+echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$result}\n";
+
+echo $router->listing();

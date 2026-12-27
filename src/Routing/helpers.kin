@@ -1,0 +1,20 @@
+namespace App\Routing;
+
+function metrics(Int $hits, Int $total): Result<String, ArithmeticFailure>
+{
+    $rate = ($hits * 100d)->tryDivide($total, scale: 2, rounding: RoundingMode::HalfEven)?;
+    $missRate = 100d - $rate;
+    $report = "Match rate: {$hits}/{$total} ({$rate}%)\nMiss rate: {$missRate}%\n";
+
+    // Use the unrounded ratio so a near miss never counts as perfect.
+    $bands = [0d => 'under 25%', 25d => '25% to <50%', 50d => '50% to <75%', 75d => '75% to <100%', 100d => 'perfect'];
+    $quarter = ($hits * 4d)->tryDivide($total, scale: 0, rounding: RoundingMode::TowardsZero)?;
+    $lower = $quarter * 25.00d;
+    $band = $bands[$lower] ?? 'unknown';
+    $report = $report . "Match band: {$band}\n";
+    if ($hits < $total) {
+        $gap = ($lower + 25d) - $rate;
+        $report = $report . "Next band: {$gap} percentage points away\n";
+    }
+    return Ok($report);
+}

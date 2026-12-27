@@ -1,0 +1,15 @@
+namespace App\Routing;
+
+#[Record]
+final class ShowMethods implements ResponsePolicy
+{
+    public function methodNotAllowed(List<String> $allowed): String
+    {
+        $label = '405 Method Not Allowed (Allow: ';
+        foreach ($allowed as $i => $method) {
+            if ($i > 0) { $label = $label . ', '; }
+            $label = $label . $method;
+        }
+        return $label . ')';
+    }
+}
