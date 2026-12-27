@@ -61,6 +61,30 @@ foreach ([[], $requests->append(value: '/health')] as $batch) {
 $result = $masked->describe($router->resolve($postHome));
 echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$result}\n";
 
+function requestLines(Router $router, RoutePresenter<String> $presenter): Result<String, RegexFailure>
+{
+    $pattern = Regex::compile('^(?P<method>[A-Z]+) (?P<path>/\\S*)$')?;
+    $report = '';
+    foreach (['POST /books', 'GET /search?q=café', 'DELETE /authors', 'GET /missing', 'GET books'] as $line) {
+        $hit = $pattern->find($line)?;
+        ?Request $parsed = match ($hit) {
+            Some($parts) => Request::fromMatch($parts),
+            None => null,
+        };
+        $label = 'Invalid request line';
+        if ($parsed != null) { $label = $presenter->describe($router->resolve($parsed)); }
+        $report = $report . "{$line} -> {$label}\n";
+    }
+    return Ok($report);
+}
+
+echo "\nRequest lines\n";
+echo match (requestLines($router, $detailed)) {
+    Ok($lines) => $lines,
+    Err($error) => "Request line regex failed\n",
+};
+echo "\n";
+
 echo $router->listing(labels: [
     'books.index' => 'Browse books',
     'books.create' => 'Create a book',

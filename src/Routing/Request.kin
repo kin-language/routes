@@ -12,6 +12,17 @@ final class Request
         return new Request(path: $input);
     }
 
+    public static function fromMatch(RegexMatch $parts): ?Request
+    {
+        $verb = $parts->named('method') ?? '';
+        $path = $parts->named('path') ?? '';
+        if ($path == '') { return null; }
+        return match (HttpMethod::tryFrom($verb)) {
+            Some($method) => new Request(path: $path, method: $method),
+            None => null,
+        };
+    }
+
     public function routePath(): String
     {
         // A pasted link can include a fragment, even before a literal '?'.
