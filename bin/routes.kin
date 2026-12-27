@@ -64,8 +64,9 @@ echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$re
 function requestLines(Router $router, RoutePresenter<String> $presenter): Result<String, RegexFailure>
 {
     $pattern = Regex::compile('^(?P<method>[A-Z]+) (?P<path>/\\S*)$')?;
+    $values = Regex::compile('=[^&]*')?;
     $report = '';
-    foreach (['POST /books', 'GET /search?q=café', 'DELETE /authors', 'GET /missing', 'GET books'] as $line) {
+    foreach (['POST /books', 'GET /search?q=café&tag=kin&tag=routes', 'DELETE /authors', 'GET /missing', 'GET books'] as $line) {
         $hit = $pattern->find($line)?;
         ?Request $parsed = match ($hit) {
             Some($parts) => Request::fromMatch($parts),
@@ -73,7 +74,16 @@ function requestLines(Router $router, RoutePresenter<String> $presenter): Result
         };
         $label = 'Invalid request line';
         if ($parsed != null) { $label = $presenter->describe($router->resolve($parsed)); }
-        $report = $report . "{$line} -> {$label}\n";
+        // Only mask the query in the report, never the path or fragment.
+        readonly ($target, $fragment) = $line->splitFirst('#') ?? ($line, '');
+        readonly ($prefix, $query) = $target->splitFirst('?') ?? ($target, '');
+        $display = $prefix;
+        if ($target != $prefix) {
+            $maskedQuery = $values->replace($query, '=[hidden]')?;
+            $display = $display . '?' . $maskedQuery;
+        }
+        if ($line != $target) { $display = $display . '#' . $fragment; }
+        $report = $report . "{$display} -> {$label}\n";
     }
     return Ok($report);
 }

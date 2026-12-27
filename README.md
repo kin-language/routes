@@ -20,7 +20,9 @@ Each batch reports its last unmatched request, or `none` if every request matche
 
 `$router->listing()` takes a `Map<String, ?String>` of labels keyed by handler name. A missing key keeps the name, a string replaces it, and `null` shows just the method and path. Labels never change which handler the router selects.
 
-The separate **Request lines** example compiles one regex for `METHOD /path` and uses `find` to capture `method` and `path`. `Request::fromMatch` checks the method against `HttpMethod`. `GET books` is malformed, `GET /missing` reaches the router and returns 404, and `DELETE /authors` returns 405. These examples don’t affect the batch metrics.
+The separate **Request lines** example uses `find` to capture `method` and `path` from `METHOD /path`. `Request::fromMatch` checks the method against `HttpMethod`. `GET books` is malformed, `GET /missing` reaches the router and returns 404, and `DELETE /authors` returns 405. These examples don’t affect the batch metrics.
+
+After routing, `Regex::replace` masks query values in this section only. For example, `/search?q=café&tag=kin&tag=routes` prints as `/search?q=[hidden]&tag=[hidden]&tag=[hidden]`. The path, repeated keys and fragment stay intact.
 
 The regex example needs `g++`, `binutils` and `libre2-dev` on Debian. With Kin and the Blood SDK on your path, run from the project root:
 
