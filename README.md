@@ -6,7 +6,9 @@ The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Reques
 
 `Request::routePath` ignores query strings and fragments when matching, but the report keeps the original input. For example, `/search?q=café` finds `/search`, and `/authors/#résumés` first tries `/authors/` and then `/authors`. An exact path takes priority. The router leaves `/` and repeated slashes alone.
 
-[Router](src/Routing/Router.kin) returns a [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin) because this example uses handler names. `Matched` carries the name. The return type tells Kin which `NotFound` to use even though that case has no fields.
+[Router](src/Routing/Router.kin) pairs each request with its result in an immutable `(Request, RouteOutcome<String>)` tuple. The batch loop unpacks both with `readonly ($request, $route) = $router->resolveInput($input);` so it can print the original path alongside the result.
+
+If you already have a `Request`, `$router->resolve($request)` returns just the [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin). `Matched` carries the handler name. The return type tells Kin which `NotFound` to use even though that case has no fields.
 
 Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.kin) from its [response policy](src/Routing/ResponsePolicy.kin).
 

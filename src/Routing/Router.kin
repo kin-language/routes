@@ -4,6 +4,12 @@ final class Router
 {
     public function __construct(private readonly Map<String, Map<String, String>> $routes) {}
 
+    public function resolveInput(String | Request $input): (Request, RouteOutcome<String>)
+    {
+        $request = Request::fromInput($input);
+        return ($request, $this->resolve($request));
+    }
+
     public function resolve(Request $request): RouteOutcome<String>
     {
         $path = $request->routePath();

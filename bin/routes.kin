@@ -38,8 +38,7 @@ foreach ([[], $requests->append(value: '/health')] as $batch) {
     $hits = 0;
     ?Request $lastMiss = null;
     foreach ($batch as $input) {
-        $request = Request::fromInput($input);
-        $route = $router->resolve($request);
+        readonly ($request, $route) = $router->resolveInput($input);
         if ($status->describe($route) == 200) {
             $hits = $hits + 1;
         } else {
