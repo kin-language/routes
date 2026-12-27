@@ -8,11 +8,6 @@ final class ShowMethods implements ResponsePolicy<String>
 
     public function methodNotAllowed(List<String> $allowed): String
     {
-        $label = '405 Method Not Allowed (Allow: ';
-        foreach ($allowed as $i => $method) {
-            if ($i > 0) { $label = $label . ', '; }
-            $label = $label . $method;
-        }
-        return $label . ')';
+        return '405 Method Not Allowed (Allow: ' . $allowed->join(', ') . ')';
     }
 }

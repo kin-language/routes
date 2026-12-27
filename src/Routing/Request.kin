@@ -15,7 +15,7 @@ final class Request
     public function routePath(): String
     {
         // A pasted link can include a fragment, even before a literal '?'.
-        $path = $this->path->beforeFirst('?') ?? $this->path;
+        readonly ($path, _) = $this->path->splitFirst('?') ?? ($this->path, '');
         return match ($path->codePointIndexOf('#')) {
             None => $path,
             Some($end) => $path->sliceCodePoints(start: 0, end: $end) ?? $path,
