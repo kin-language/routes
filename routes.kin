@@ -1,0 +1,153 @@
+enum HttpMethod: String
+{
+    case Get = 'GET';
+    case Post = 'POST';
+    case Delete = 'DELETE';
+}
+
+#[Record]
+final class Request
+{
+    public String $path;
+    #[DefaultValue(HttpMethod::Get)] public HttpMethod $method;
+}
+
+enum RouteOutcome
+{
+    case Matched(String $handler);
+    case NotFound(String $path);
+    case MethodNotAllowed(String $path, HttpMethod $attempted, List<String> $allowed);
+}
+
+function resolve(Map<String, Map<String, String>> $routes, Request $request): RouteOutcome
+{
+    $methods = $routes[$request->path] ?? [];
+    if ($methods->isEmpty()) {
+        return RouteOutcome::NotFound($request->path);
+    }
+    return match ($methods[$request->method->value]) {
+        Some($handler) => RouteOutcome::Matched($handler),
+        None => RouteOutcome::MethodNotAllowed(allowed: $methods->keys(), path: $request->path, attempted: $request->method),
+    };
+}
+
+interface ResponsePolicy
+{
+    public function methodNotAllowed(List<String> $allowed): String;
+}
+
+#[Record]
+final class ShowMethods implements ResponsePolicy
+{
+    public function methodNotAllowed(List<String> $allowed): String
+    {
+        $label = '405 Method Not Allowed (Allow: ';
+        foreach ($allowed as $i => $method) {
+            if ($i > 0) { $label = $label . ', '; }
+            $label = $label . $method;
+        }
+        return $label . ')';
+    }
+}
+
+#[Record]
+final class HideMethods implements ResponsePolicy
+{
+    public function methodNotAllowed(List<String> $allowed): String
+    {
+        return '404 Not Found';
+    }
+}
+
+final class RoutePresenter
+{
+    public function __construct(private readonly ResponsePolicy $policy) {}
+
+    public function describe(RouteOutcome $outcome): String
+    {
+        return match ($outcome) {
+            RouteOutcome::Matched($handler) => $handler,
+            RouteOutcome::NotFound($path) => '404 Not Found',
+            RouteOutcome::MethodNotAllowed($path, $attempted, $methods) => $this->policy->methodNotAllowed(allowed: $methods),
+        };
+    }
+}
+
+function metrics(Int $hits, Int $total): Result<String, ArithmeticFailure>
+{
+    $rate = ($hits * 100d)->tryDivide($total, scale: 2, rounding: RoundingMode::HalfEven)?;
+    $missRate = 100d - $rate;
+    $report = "Match rate: {$hits}/{$total} ({$rate}%)\nMiss rate: {$missRate}%\n";
+
+    // Use the unrounded ratio so a near miss never counts as perfect.
+    $bands = [0d => 'under 25%', 25d => '25% to <50%', 50d => '50% to <75%', 75d => '75% to <100%', 100d => 'perfect'];
+    $quarter = ($hits * 4d)->tryDivide($total, scale: 0, rounding: RoundingMode::TowardsZero)?;
+    $lower = $quarter * 25.00d;
+    $band = $bands[$lower] ?? 'unknown';
+    $report = $report . "Match band: {$band}\n";
+    if ($hits < $total) {
+        $gap = ($lower + 25d) - $rate;
+        $report = $report . "Next band: {$gap} percentage points away\n";
+    }
+    return Ok($report);
+}
+
+readonly $index = new Request(path: '/books');
+readonly $create = new Request(method: HttpMethod::Post, path: '/books');
+readonly $home = $index->with(path: '/');
+readonly $routes = [
+    '/' => ['GET' => 'home'],
+    '/books' => ['GET' => 'books.index', 'POST' => 'books.create'],
+    '/authors' => ['GET' => 'authors.index'],
+    '/search' => ['GET' => 'search'],
+    '/health' => ['GET' => 'health']
+];
+
+readonly $postHome = $create->with(path: '/');
+readonly $requests = [
+    $home,
+    $create,
+    $postHome,
+    $index->with(method: HttpMethod::Delete),
+    $index->with(path: '/missing'),
+    $index,
+    new Request('/authors'),
+    new Request('/search')
+];
+readonly $detailed = new RoutePresenter(policy: new ShowMethods());
+readonly $masked = new RoutePresenter(policy: new HideMethods());
+foreach ([[], $requests->append(value: new Request('/health'))] as $batch) {
+    $hits = 0;
+    foreach ($batch as $request) {
+        $route = resolve(request: $request, routes: $routes);
+        $hits = $hits + match ($route) {
+            RouteOutcome::Matched($handler) => 1,
+            RouteOutcome::NotFound($path) => 0,
+            RouteOutcome::MethodNotAllowed($path, $attempted, $allowed) => 0,
+        };
+        echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";
+    }
+    echo match (metrics($hits, $batch->count())) {
+        Ok($report) => $report,
+        Err(ArithmeticFailure::DivisionByZero) => "Match rate: N/A (no requests)\n",
+        Err(ArithmeticFailure::InexactDivision) => "Match rate: N/A (inexact division)\n",
+        Err(ArithmeticFailure::DecimalLimitExceeded) => "Match rate: N/A (decimal limit exceeded)\n",
+    };
+}
+$result = $masked->describe(resolve($routes, $postHome));
+echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$result}\n";
+
+readonly $perPage = 4;
+$position = 0;
+$listing = '';
+foreach ($routes as $path => $methods) {
+    foreach ($methods as $method => $handler) {
+        if ($position % $perPage == 0) {
+            $page = intdiv($position, $perPage) + 1;
+            $listing = $listing . "\nRoutes (page {$page})\n";
+        }
+        $position = $position + 1;
+        $listing = $listing . "{$position}. {$method} {$path} -> {$handler}\n";
+    }
+}
+echo $listing;
