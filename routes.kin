@@ -19,16 +19,43 @@ enum RouteOutcome
     case MethodNotAllowed(String $path, HttpMethod $attempted, List<String> $allowed);
 }
 
-function resolve(Map<String, Map<String, String>> $routes, Request $request): RouteOutcome
+final class Router
 {
-    $methods = $routes[$request->path] ?? [];
-    if ($methods->isEmpty()) {
-        return RouteOutcome::NotFound($request->path);
+    public function __construct(private readonly Map<String, Map<String, String>> $routes) {}
+
+    public function resolve(Request $request): RouteOutcome
+    {
+        $methods = $this->routes[$request->path] ?? [];
+        if ($methods->isEmpty()) {
+            return RouteOutcome::NotFound($request->path);
+        }
+        return match ($methods[$request->method->value]) {
+            Some($handler) => RouteOutcome::Matched($handler),
+            None => RouteOutcome::MethodNotAllowed(
+                allowed: $methods->keys(), path: $request->path, attempted: $request->method
+            ),
+        };
     }
-    return match ($methods[$request->method->value]) {
-        Some($handler) => RouteOutcome::Matched($handler),
-        None => RouteOutcome::MethodNotAllowed(allowed: $methods->keys(), path: $request->path, attempted: $request->method),
-    };
+
+    public function listing(): String
+    {
+        if ($this->routes->isEmpty()) { return "No routes registered.\n"; }
+        $paths = $this->routes->count();
+        $listing = "Registered paths: {$paths}\n";
+        $perPage = 4;
+        $position = 0;
+        foreach ($this->routes as $path => $methods) {
+            foreach ($methods as $method => $handler) {
+                if ($position % $perPage == 0) {
+                    $page = intdiv($position, $perPage) + 1;
+                    $listing = $listing . "\nRoutes (page {$page})\n";
+                }
+                $position = $position + 1;
+                $listing = $listing . "{$position}. {$method} {$path} -> {$handler}\n";
+            }
+        }
+        return $listing;
+    }
 }
 
 interface ResponsePolicy
@@ -95,13 +122,13 @@ function metrics(Int $hits, Int $total): Result<String, ArithmeticFailure>
 readonly $index = new Request(path: '/books');
 readonly $create = new Request(method: HttpMethod::Post, path: '/books');
 readonly $home = $index->with(path: '/');
-readonly $routes = [
+readonly $router = new Router([
     '/' => ['GET' => 'home'],
     '/books' => ['GET' => 'books.index', 'POST' => 'books.create'],
     '/authors' => ['GET' => 'authors.index'],
     '/search' => ['GET' => 'search'],
     '/health' => ['GET' => 'health']
-];
+]);
 
 readonly $postHome = $create->with(path: '/');
 readonly $requests = [
@@ -119,7 +146,7 @@ readonly $masked = new RoutePresenter(policy: new HideMethods());
 foreach ([[], $requests->append(value: new Request('/health'))] as $batch) {
     $hits = 0;
     foreach ($batch as $request) {
-        $route = resolve(request: $request, routes: $routes);
+        $route = $router->resolve($request);
         $hits = $hits + match ($route) {
             RouteOutcome::Matched($handler) => 1,
             RouteOutcome::NotFound($path) => 0,
@@ -134,20 +161,7 @@ foreach ([[], $requests->append(value: new Request('/health'))] as $batch) {
         Err(ArithmeticFailure::DecimalLimitExceeded) => "Match rate: N/A (decimal limit exceeded)\n",
     };
 }
-$result = $masked->describe(resolve($routes, $postHome));
+$result = $masked->describe($router->resolve($postHome));
 echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$result}\n";
 
-readonly $perPage = 4;
-$position = 0;
-$listing = '';
-foreach ($routes as $path => $methods) {
-    foreach ($methods as $method => $handler) {
-        if ($position % $perPage == 0) {
-            $page = intdiv($position, $perPage) + 1;
-            $listing = $listing . "\nRoutes (page {$page})\n";
-        }
-        $position = $position + 1;
-        $listing = $listing . "{$position}. {$method} {$path} -> {$handler}\n";
-    }
-}
-echo $listing;
+echo $router->listing();
