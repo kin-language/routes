@@ -20,7 +20,9 @@ Each batch reports its last unmatched request, or `none` if every request matche
 
 `$router->listing()` takes a `Map<String, ?String>` of labels keyed by handler name. A missing key keeps the name, a string replaces it, and `null` shows just the method and path. Labels never change which handler the router selects.
 
-The separate **Request lines** example uses `find` to capture `method` and `path` from `METHOD /path`. `Request::fromMatch` checks the method against `HttpMethod`. `GET books` is malformed, `GET /missing` reaches the router and returns 404, and `DELETE /authors` returns 405. These examples don’t affect the batch metrics.
+The separate **Request lines** example reads a single string with both LF and CRLF line endings. `Regex->split` keeps empty fields, so the loop filters out empty lines, including the one after the final newline. These examples don’t affect the batch metrics.
+
+`find` captures `method` and `path` from `METHOD /path`. `Request::fromMatch` checks the method against `HttpMethod`. `GET books` is malformed, `GET /missing` reaches the router and returns 404, and `DELETE /authors` returns 405.
 
 After routing, `Regex::replace` masks query values in this section only. For example, `/search?q=café&tag=kin&tag=routes` prints as `/search?q=[hidden]&tag=[hidden]&tag=[hidden]`. The path, repeated keys and fragment stay intact.
 
