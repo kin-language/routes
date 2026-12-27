@@ -22,17 +22,20 @@ final class Router
     {
         if ($this->routes->isEmpty()) { return "No routes registered.\n"; }
         $paths = $this->routes->count();
-        $listing = "Registered paths: {$paths}\n";
-        $perPage = 4;
-        $position = 0;
+        MutableList<String> $rows = [];
         foreach ($this->routes as $path => $methods) {
             foreach ($methods as $method => $handler) {
-                if ($position % $perPage == 0) {
-                    $page = intdiv($position, $perPage) + 1;
-                    $listing = $listing . "\nRoutes (page {$page})\n";
-                }
+                $rows->append("{$method} {$path} -> {$handler}");
+            }
+        }
+
+        $listing = "Registered paths: {$paths}\n";
+        $position = 0;
+        foreach (paginate($rows->freeze(), perPage: 4) as $page) {
+            $listing = $listing . "\nRoutes (page {$page->number})\n";
+            foreach ($page->items as $row) {
                 $position = $position + 1;
-                $listing = $listing . "{$position}. {$method} {$path} -> {$handler}\n";
+                $listing = $listing . "{$position}. {$row}\n";
             }
         }
         return $listing;

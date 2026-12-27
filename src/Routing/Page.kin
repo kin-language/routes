@@ -1,0 +1,8 @@
+namespace App\Routing;
+
+#[Record]
+final class Page<T: Immutable>
+{
+    public Int $number;
+    public List<T> $items;
+}

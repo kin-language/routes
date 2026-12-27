@@ -1,5 +1,20 @@
 namespace App\Routing;
 
+function paginate<T: Immutable>(List<T> $items, Int $perPage): List<Page<T>>
+{
+    if ($perPage < 1) { return []; }
+    MutableList<Page<T>> $pages = [];
+    MutableList<T> $current = [];
+    foreach ($items as $index => $item) {
+        $current->append($item);
+        if ($current->count() == $perPage || $index + 1 == $items->count()) {
+            $pages->append(new Page($pages->count() + 1, $current->freeze()));
+            $current->clear();
+        }
+    }
+    return $pages->freeze();
+}
+
 function metrics(Int $hits, Int $total): Result<String, ArithmeticFailure>
 {
     $rate = ($hits * 100d)->tryDivide($total, scale: 2, rounding: RoundingMode::HalfEven)?;
