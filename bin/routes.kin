@@ -1,10 +1,10 @@
 use App\Routing\HideMethods;
 use App\Routing\HttpMethod;
 use App\Routing\Request;
-use App\Routing\RouteOutcome;
 use App\Routing\RoutePresenter;
 use App\Routing\Router;
 use App\Routing\ShowMethods;
+use App\Routing\StatusCode;
 use function App\Routing\metrics;
 
 readonly $index = new Request(path: '/books');
@@ -32,15 +32,13 @@ readonly $requests = [
 ];
 readonly $detailed = new RoutePresenter(policy: new ShowMethods());
 readonly $masked = new RoutePresenter(policy: new HideMethods());
+readonly $status = new RoutePresenter(policy: new StatusCode());
+
 foreach ([[], $requests->append(value: new Request('/health'))] as $batch) {
     $hits = 0;
     foreach ($batch as $request) {
         $route = $router->resolve($request);
-        $hits = $hits + match ($route) {
-            RouteOutcome::Matched($handler) => 1,
-            RouteOutcome::NotFound($path) => 0,
-            RouteOutcome::MethodNotAllowed($path, $attempted, $allowed) => 0,
-        };
+        if ($status->describe($route) == 200) { $hits = $hits + 1; }
         echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";
     }
     echo match (metrics($hits, $batch->count())) {

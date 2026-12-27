@@ -1,10 +1,13 @@
 namespace App\Routing;
 
 #[Record]
-final class HideMethods implements ResponsePolicy
+final class HideMethods implements ResponsePolicy<String>
 {
+    public function matched(String $handler): String { return $handler; }
+    public function notFound(): String { return '404 Not Found'; }
+
     public function methodNotAllowed(List<String> $allowed): String
     {
-        return '404 Not Found';
+        return $this->notFound();
     }
 }

@@ -1,6 +1,8 @@
 namespace App\Routing;
 
-interface ResponsePolicy
+interface ResponsePolicy<T>
 {
-    public function methodNotAllowed(List<String> $allowed): String;
+    public function matched(String $handler): T;
+    public function notFound(): T;
+    public function methodNotAllowed(List<String> $allowed): T;
 }

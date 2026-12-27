@@ -1,8 +1,11 @@
 namespace App\Routing;
 
 #[Record]
-final class ShowMethods implements ResponsePolicy
+final class ShowMethods implements ResponsePolicy<String>
 {
+    public function matched(String $handler): String { return $handler; }
+    public function notFound(): String { return '404 Not Found'; }
+
     public function methodNotAllowed(List<String> $allowed): String
     {
         $label = '405 Method Not Allowed (Allow: ';

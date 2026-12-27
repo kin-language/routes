@@ -1,0 +1,9 @@
+namespace App\Routing;
+
+#[Record]
+final class StatusCode implements ResponsePolicy<Int>
+{
+    public function matched(String $handler): Int { return 200; }
+    public function notFound(): Int { return 404; }
+    public function methodNotAllowed(List<String> $allowed): Int { return 405; }
+}

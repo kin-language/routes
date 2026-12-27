@@ -1,15 +1,16 @@
 namespace App\Routing;
 
-final class RoutePresenter
+final class RoutePresenter<T>
 {
-    public function __construct(private readonly ResponsePolicy $policy) {}
+    public function __construct(private readonly ResponsePolicy<T> $policy) {}
 
-    public function describe(RouteOutcome $outcome): String
+    public function describe(RouteOutcome $outcome): T
     {
         return match ($outcome) {
-            RouteOutcome::Matched($handler) => $handler,
-            RouteOutcome::NotFound($path) => '404 Not Found',
-            RouteOutcome::MethodNotAllowed($path, $attempted, $methods) => $this->policy->methodNotAllowed(allowed: $methods),
+            RouteOutcome::Matched($handler) => $this->policy->matched($handler),
+            RouteOutcome::NotFound($path) => $this->policy->notFound(),
+            RouteOutcome::MethodNotAllowed($path, $attempted, $methods) =>
+                $this->policy->methodNotAllowed(allowed: $methods),
         };
     }
 }

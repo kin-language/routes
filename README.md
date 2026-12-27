@@ -2,7 +2,9 @@
 
 Start with [bin/routes.kin](bin/routes.kin). It registers five paths, runs example requests in memory and prints a paginated route listing. No web server is involved.
 
-[Router](src/Routing/Router.kin) returns a [RouteOutcome](src/Routing/RouteOutcome.kin). The [presenter](src/Routing/RoutePresenter.kin) uses a response policy to show allowed methods or mask a method mismatch as a 404.
+[Router](src/Routing/Router.kin) returns a [RouteOutcome](src/Routing/RouteOutcome.kin). Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.kin) from its [response policy](src/Routing/ResponsePolicy.kin).
+
+[StatusCode](src/Routing/StatusCode.kin) returns an `Int` for counting hits. [ShowMethods](src/Routing/ShowMethods.kin) and [HideMethods](src/Routing/HideMethods.kin) return a `String` that lists allowed methods or masks a method mismatch as a 404.
 
 The [metrics helper](src/Routing/helpers.kin) calculates the match rate. [Page::split](src/Routing/Page.kin) groups the listing into pages of four rows. Its generic method accepts strings or immutable records such as `Request`.
 
