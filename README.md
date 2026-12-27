@@ -6,7 +6,7 @@ The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Reques
 
 `Request::routePath` ignores query strings and fragments when matching, but the report keeps the original input. For example, `/search?q=café` finds `/search`, and `/authors/#résumés` first tries `/authors/` and then `/authors`. An exact path takes priority. The router leaves `/` and repeated slashes alone.
 
-[Router](src/Routing/Router.kin) pairs each request with its result in an immutable `(Request, RouteOutcome<String>)` tuple. The batch loop unpacks both with `readonly ($request, $route) = $router->resolveInput($input);` so it can print the original path alongside the result.
+[Router](src/Routing/Router.kin) resolves each input once and pairs the request with its result in an immutable `(Request, RouteOutcome<String>)` tuple. `partition` splits those pairs into **Matches** (200) and **Misses** (404 or 405). Both groups keep the original order and duplicates, so the last item in **Misses** is the last failed request in the batch.
 
 If you already have a `Request`, `$router->resolve($request)` returns just the [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin). `Matched` carries the handler name. The return type tells Kin which `NotFound` to use even though that case has no fields.
 

@@ -38,18 +38,24 @@ readonly $masked = new RoutePresenter(policy: new HideMethods());
 readonly $status = new RoutePresenter(policy: new StatusCode());
 
 foreach ([[], $requests->append(value: '/health')] as $batch) {
-    $hits = 0;
-    ?Request $lastMiss = null;
-    foreach ($batch as $input) {
-        readonly ($request, $route) = $router->resolveInput($input);
-        if ($status->describe($route) == 200) {
-            $hits = $hits + 1;
-        } else {
-            $lastMiss = $request;
-        }
+    $resolved = $batch->map(fn ($input) => $router->resolveInput($input));
+    readonly ($hits, $misses) = $resolved->partition(fn ($pair) {
+        readonly (_, $route) = $pair;
+        return $status->describe($route) == 200;
+    });
+    if (!$hits->isEmpty()) { echo "Matches\n"; }
+    foreach ($hits as $hit) {
+        readonly ($request, $route) = $hit;
         echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";
     }
-    echo match (MatchCounts::create(hits: $hits, total: $batch->count())) {
+    ?Request $lastMiss = null;
+    if (!$misses->isEmpty()) { echo "Misses\n"; }
+    foreach ($misses as $miss) {
+        readonly ($request, $route) = $miss;
+        $lastMiss = $request;
+        echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";
+    }
+    echo match (MatchCounts::create(hits: $hits->count(), total: $batch->count())) {
         Ok($counts) => match (metrics($counts)) {
             Ok($report) => $report,
             Err(ArithmeticFailure::DivisionByZero) => "Match rate: N/A (no requests)\n",
