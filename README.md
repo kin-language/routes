@@ -8,6 +8,8 @@ The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Reques
 
 [Router](src/Routing/Router.kin) resolves each input once and pairs the request with its result in an immutable `(Request, RouteOutcome<String>)` tuple. `partition` splits those pairs into **Matches** (200) and **Misses** (404 or 405). Both groups keep the original order and duplicates, so the last item in **Misses** is the last failed request in the batch.
 
+`groupBy` uses the original request order to show which methods people tried on repeated paths. It ignores queries and fragments. `/` appears first with `GET, POST`, then `/books` with `POST, DELETE, GET`. Unlike an `Allow` header, this list includes unsuccessful attempts and repeats.
+
 If you already have a `Request`, `$router->resolve($request)` returns just the [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin). `Matched` carries the handler name. The return type tells Kin which `NotFound` to use even though that case has no fields.
 
 Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.kin) from its [response policy](src/Routing/ResponsePolicy.kin).

@@ -69,6 +69,20 @@ foreach ([[], $requests->append(value: '/health')] as $batch) {
     echo "Last miss: {$method}";
     if ($path != null) { echo " {$path}"; }
     echo "\n";
+
+    $byPath = $resolved->groupBy(fn ($pair) {
+        readonly ($request, _) = $pair;
+        return $request->routePath();
+    });
+    foreach ($byPath as $routePath => $visits) {
+        if ($visits->count() > 1) {
+            $methods = $visits->map(fn ($visit) {
+                readonly ($request, _) = $visit;
+                return $request->method->value;
+            });
+            echo "Methods tried on {$routePath}: " . $methods->join(', ') . "\n";
+        }
+    }
 }
 $result = $masked->describe($router->resolve($postHome));
 echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$result}\n";
