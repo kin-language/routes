@@ -36,10 +36,15 @@ readonly $status = new RoutePresenter(policy: new StatusCode());
 
 foreach ([[], $requests->append(value: '/health')] as $batch) {
     $hits = 0;
+    ?Request $lastMiss = null;
     foreach ($batch as $input) {
         $request = Request::fromInput($input);
         $route = $router->resolve($request);
-        if ($status->describe($route) == 200) { $hits = $hits + 1; }
+        if ($status->describe($route) == 200) {
+            $hits = $hits + 1;
+        } else {
+            $lastMiss = $request;
+        }
         echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";
     }
     echo match (metrics($hits, $batch->count())) {
@@ -48,6 +53,11 @@ foreach ([[], $requests->append(value: '/health')] as $batch) {
         Err(ArithmeticFailure::InexactDivision) => "Match rate: N/A (inexact division)\n",
         Err(ArithmeticFailure::DecimalLimitExceeded) => "Match rate: N/A (decimal limit exceeded)\n",
     };
+    $method = $lastMiss?->method->value ?? 'none';
+    $path = $lastMiss?->path;
+    echo "Last miss: {$method}";
+    if ($path != null) { echo " {$path}"; }
+    echo "\n";
 }
 $result = $masked->describe($router->resolve($postHome));
 echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$result}\n";

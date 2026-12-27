@@ -12,6 +12,8 @@ Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.k
 
 The [metrics helper](src/Routing/helpers.kin) calculates the match rate. [Page::split](src/Routing/Page.kin) groups the listing into pages of four rows. Its generic method accepts strings or immutable records such as `Request`.
 
+Each batch reports its last unmatched request, or `none` if every request matched or the batch was empty. In `$lastMiss?->method->value`, only the request can be null. Every request has an HTTP method.
+
 `$router->listing()` takes a `Map<String, ?String>` of labels keyed by handler name. A missing key keeps the name, a string replaces it, and `null` shows just the method and path. Labels never change which handler the router selects.
 
 With Kin and the Blood SDK on your path, run from the project root:
