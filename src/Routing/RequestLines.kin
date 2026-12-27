@@ -1,0 +1,41 @@
+namespace App\Routing;
+
+final class RequestLines
+{
+    public static function report(Router $router, RoutePresenter<String> $presenter, String $input): Result<String, RegexFailure>
+    {
+        $breaks = Regex::compile('\\r?\\n')?;
+        $lines = $breaks->split(subject: $input)?;
+        $pattern = Regex::compile('^(?P<method>[A-Z]+) (?P<path>/\\S*)$')?;
+        $values = Regex::compile('=[^&]*')?;
+        $report = '';
+        foreach ($lines->filter(RequestLines::nonEmpty(...)) as $line) {
+            $hit = $pattern->find($line)?;
+            ?Request $parsed = match ($hit) {
+                Some($parts) => Request::fromMatch($parts),
+                None => null,
+            };
+            $label = 'Invalid request line';
+            if ($parsed != null) { $label = $presenter->describe($router->resolve($parsed)); }
+            $display = RequestLines::maskQuery($line, $values)?;
+            $report = $report . "{$display} -> {$label}\n";
+        }
+        return Ok($report);
+    }
+
+    private static function nonEmpty(String $line): Bool
+    {
+        return !$line->isEmpty();
+    }
+
+    private static function maskQuery(String $line, Regex $values): Result<String, RegexFailure>
+    {
+        readonly ($target, $fragment) = $line->splitFirst('#') ?? ($line, '');
+        readonly ($prefix, $query) = $target->splitFirst('?') ?? ($target, '');
+        if ($target == $prefix) { return Ok($line); }
+        $maskedQuery = $values->replace($query, '=[hidden]')?;
+        $display = $prefix . '?' . $maskedQuery;
+        if ($line != $target) { $display = $display . '#' . $fragment; }
+        return Ok($display);
+    }
+}

@@ -1,6 +1,7 @@
 use App\Routing\HideMethods;
 use App\Routing\HttpMethod;
 use App\Routing\Request;
+use App\Routing\RequestLines;
 use App\Routing\RoutePresenter;
 use App\Routing\Router;
 use App\Routing\ShowMethods;
@@ -61,39 +62,10 @@ foreach ([[], $requests->append(value: '/health')] as $batch) {
 $result = $masked->describe($router->resolve($postHome));
 echo "{$postHome->method->value} {$postHome->path} (reportMethod: false) -> {$result}\n";
 
-function requestLines(Router $router, RoutePresenter<String> $presenter, String $input): Result<String, RegexFailure>
-{
-    $breaks = Regex::compile('\\r?\\n')?;
-    $lines = $breaks->split(subject: $input)?;
-    $pattern = Regex::compile('^(?P<method>[A-Z]+) (?P<path>/\\S*)$')?;
-    $values = Regex::compile('=[^&]*')?;
-    $report = '';
-    foreach ($lines->filter(fn ($line) => !$line->isEmpty()) as $line) {
-        $hit = $pattern->find($line)?;
-        ?Request $parsed = match ($hit) {
-            Some($parts) => Request::fromMatch($parts),
-            None => null,
-        };
-        $label = 'Invalid request line';
-        if ($parsed != null) { $label = $presenter->describe($router->resolve($parsed)); }
-        // Only mask the query in the report, never the path or fragment.
-        readonly ($target, $fragment) = $line->splitFirst('#') ?? ($line, '');
-        readonly ($prefix, $query) = $target->splitFirst('?') ?? ($target, '');
-        $display = $prefix;
-        if ($target != $prefix) {
-            $maskedQuery = $values->replace($query, '=[hidden]')?;
-            $display = $display . '?' . $maskedQuery;
-        }
-        if ($line != $target) { $display = $display . '#' . $fragment; }
-        $report = $report . "{$display} -> {$label}\n";
-    }
-    return Ok($report);
-}
-
 readonly $inputLines = "POST /books\r\nGET /search?q=café&tag=kin&tag=routes\n\n"
     . "DELETE /authors\r\nGET /missing\nGET books\n";
 echo "\nRequest lines\n";
-echo match (requestLines($router, $detailed, $inputLines)) {
+echo match (RequestLines::report($router, $detailed, $inputLines)) {
     Ok($lines) => $lines,
     Err($error) => "Request line regex failed\n",
 };

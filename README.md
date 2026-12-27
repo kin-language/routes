@@ -20,11 +20,11 @@ Each batch reports its last unmatched request, or `none` if every request matche
 
 `$router->listing()` takes a `Map<String, ?String>` of labels keyed by handler name. A missing key keeps the name, a string replaces it, and `null` shows just the method and path. Labels never change which handler the router selects.
 
-The separate **Request lines** example reads a single string with both LF and CRLF line endings. `Regex->split` keeps empty fields, so the loop filters out empty lines, including the one after the final newline. These examples don’t affect the batch metrics.
+The separate [Request lines](src/Routing/RequestLines.kin) example reads a single string with both LF and CRLF line endings. `Regex->split` keeps empty fields. `RequestLines::report` passes its private `nonEmpty` method to `filter` as a callable, so the list can skip empty lines without making the method public. These examples don’t affect the batch metrics.
 
 `find` captures `method` and `path` from `METHOD /path`. `Request::fromMatch` checks the method against `HttpMethod`. `GET books` is malformed, `GET /missing` reaches the router and returns 404, and `DELETE /authors` returns 405.
 
-After routing, `Regex::replace` masks query values in this section only. For example, `/search?q=café&tag=kin&tag=routes` prints as `/search?q=[hidden]&tag=[hidden]&tag=[hidden]`. The path, repeated keys and fragment stay intact.
+After routing, the private `maskQuery` helper masks query values in this section only. For example, `/search?q=café&tag=kin&tag=routes` prints as `/search?q=[hidden]&tag=[hidden]&tag=[hidden]`. The path, repeated keys and fragment stay intact.
 
 The regex example needs `g++`, `binutils` and `libre2-dev` on Debian. With Kin and the Blood SDK on your path, run from the project root:
 
