@@ -27,10 +27,9 @@ final class Router
             foreach ($methods as $method => $handler) {
                 // Only a missing key falls back to the handler name.
                 ?String $label = $labels[$handler] ?? $handler;
-                $rows->append(match ($label) {
-                    null => "{$method} {$path}",
-                    String $name => "{$method} {$path} -> {$name}",
-                });
+                $row = "{$method} {$path}";
+                if ($label != null) { $row = $row . " -> {$label}"; }
+                $rows->append($row);
             }
         }
 

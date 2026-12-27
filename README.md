@@ -2,7 +2,7 @@
 
 Start with [bin/routes.kin](bin/routes.kin). It registers five paths, runs example requests in memory and prints a paginated route listing. No web server is involved.
 
-The batch is a `List<String | Request>`. A bare path such as `'/authors'` uses GET. A [Request](src/Routing/Request.kin) supplies its own method. A typed `match` converts both forms to requests before routing.
+The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Request.kin) returns an existing request unchanged when `$input is Request`. After that early return, Kin knows the input is a path string and the new request defaults to GET.
 
 [Router](src/Routing/Router.kin) returns a [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin) because this example uses handler names. `Matched` carries the name. The return type tells Kin which `NotFound` to use even though that case has no fields.
 

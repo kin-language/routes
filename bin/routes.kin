@@ -37,10 +37,7 @@ readonly $status = new RoutePresenter(policy: new StatusCode());
 foreach ([[], $requests->append(value: '/health')] as $batch) {
     $hits = 0;
     foreach ($batch as $input) {
-        $request = match ($input) {
-            String $path => new Request($path),
-            Request $explicit => $explicit,
-        };
+        $request = Request::fromInput($input);
         $route = $router->resolve($request);
         if ($status->describe($route) == 200) { $hits = $hits + 1; }
         echo "{$request->method->value} {$request->path} -> " . $detailed->describe($route) . "\n";

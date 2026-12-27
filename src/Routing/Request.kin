@@ -5,4 +5,10 @@ final class Request
 {
     public String $path;
     #[DefaultValue(HttpMethod::Get)] public HttpMethod $method;
+
+    public static function fromInput(String | Request $input): Request
+    {
+        if ($input is Request) { return $input; }
+        return new Request(path: $input);
+    }
 }
