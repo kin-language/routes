@@ -1,5 +1,6 @@
 namespace App\Routing;
 
+#[Json]
 #[Record]
 final class Request
 {

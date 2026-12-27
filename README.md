@@ -32,6 +32,10 @@ The separate [Request lines](src/Routing/RequestLines.kin) example reads a singl
 
 After routing, `isMatch` checks whether `?` appears before any `#`. `Ok(true)` calls the private `maskQuery` helper, `Ok(false)` keeps the line unchanged, and `Err` propagates the regex failure. For example, `/search?q=café&tag=kin&tag=routes` prints as `/search?q=[hidden]&tag=[hidden]&tag=[hidden]`, while `/search#notes?q=café` stays intact.
 
+The **JSON batches** example decodes the entire array as `List<Request>` before routing. Each object needs a string `path`. Omitting `method` selects `GET`; an explicit value must be `GET`, `POST` or `DELETE`. For example, `[{"path":"/"},{"path":"/missing"}]` returns `[200,404]` in request order.
+
+A bad field rejects the whole batch. `[{"path":"/"},{"path":"/books","method":"PATCH"}]` reports `Unknown method at /1/method` without returning a status for the first request. The example also covers `null`, missing, extra and duplicate fields, and malformed JSON.
+
 The regex example needs `g++`, `binutils` and `libre2-dev` on Debian. With Kin and the Blood SDK on your path, run from the project root:
 
 ```sh

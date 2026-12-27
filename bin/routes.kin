@@ -77,6 +77,37 @@ echo match (RequestLines::create()) {
     },
     Err($error) => "Could not compile request line patterns\n",
 };
+
+function routeJson(String $json, Router $router, RoutePresenter<Int> $status): Result<String, JsonFailure>
+{
+    $batch = Json::decode<List<Request>>($json)?;
+    $codes = $batch->map(fn ($request) => $status->describe($router->resolve($request)));
+    return Json::encode($codes);
+}
+
+echo "\nJSON batches\n";
+foreach ([
+    '[{"path":"/search?q=café"},{"method":"POST","path":"/books"},'
+        . '{"path":"/missing"},{"path":"/books","method":"DELETE"}]',
+    '[]',
+    '[{"path":"/"},{"path":"/books","method":"PATCH"}]',
+    '[{"path":"/books","method":null}]',
+    '[{"method":"GET"}]',
+    '[{"path":"/","extra":true}]',
+    '[{"path":"/","path":"/books"}]',
+    '[{]'
+] as $json) {
+    echo match (routeJson($json, $router, $status)) {
+        Ok($codes) => $codes,
+        Err(JsonFailure::Syntax($offset)) => "Invalid JSON at byte {$offset}",
+        Err(JsonFailure::UnknownEnum($p)) => "Unknown method at {$p}",
+        Err(JsonFailure::WrongType($p)) => "Wrong type at {$p}",
+        Err(JsonFailure::MissingField($p)) => "Missing field at {$p}",
+        Err(JsonFailure::UnknownField($p)) => "Unknown field at {$p}",
+        Err(JsonFailure::DuplicateKey($p)) => "Duplicate key at {$p}",
+        Err($error) => 'Invalid JSON batch',
+    } . "\n";
+}
 echo "\n";
 
 echo $router->listing(labels: [
