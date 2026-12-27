@@ -6,7 +6,12 @@ final class Router
 
     public function resolve(Request $request): RouteOutcome<String>
     {
-        $methods = $this->routes[$request->path] ?? [];
+        $path = $request->path->beforeFirst('?') ?? $request->path;
+        // Prefer an explicit route before trying a single trailing slash alias.
+        if ($path != '/' && $path->endsWith('/') && !$path->endsWith('//') && !$this->routes->has($path)) {
+            $path = $path->beforeLast('/') ?? $path;
+        }
+        $methods = $this->routes[$path] ?? [];
         if ($methods->isEmpty()) {
             return RouteOutcome::NotFound;
         }

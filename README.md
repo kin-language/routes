@@ -4,6 +4,8 @@ Start with [bin/routes.kin](bin/routes.kin). It registers five paths, runs examp
 
 The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Request.kin) returns an existing request unchanged when `$input is Request`. After that early return, Kin knows the input is a path string and the new request defaults to GET.
 
+The router ignores the query string when matching, so `/search?q=café` finds `/search`. An exact path takes priority. If `/authors/` has no entry, the router tries `/authors`. It leaves `/` and repeated slashes alone.
+
 [Router](src/Routing/Router.kin) returns a [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin) because this example uses handler names. `Matched` carries the name. The return type tells Kin which `NotFound` to use even though that case has no fields.
 
 Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.kin) from its [response policy](src/Routing/ResponsePolicy.kin).

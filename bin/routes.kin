@@ -27,8 +27,8 @@ readonly List<String | Request> $requests = [
     $index->with(method: HttpMethod::Delete),
     '/missing',
     $index,
-    '/authors',
-    '/search'
+    '/authors/',
+    '/search?q=café'
 ];
 readonly $detailed = new RoutePresenter(policy: new ShowMethods());
 readonly $masked = new RoutePresenter(policy: new HideMethods());
