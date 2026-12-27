@@ -4,11 +4,11 @@ final class Router
 {
     public function __construct(private readonly Map<String, Map<String, String>> $routes) {}
 
-    public function resolve(Request $request): RouteOutcome
+    public function resolve(Request $request): RouteOutcome<String>
     {
         $methods = $this->routes[$request->path] ?? [];
         if ($methods->isEmpty()) {
-            return RouteOutcome::NotFound($request->path);
+            return RouteOutcome::NotFound;
         }
         return match ($methods[$request->method->value]) {
             Some($handler) => RouteOutcome::Matched($handler),

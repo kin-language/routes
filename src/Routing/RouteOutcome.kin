@@ -1,8 +1,8 @@
 namespace App\Routing;
 
-enum RouteOutcome
+enum RouteOutcome<T: Immutable>
 {
-    case Matched(String $handler);
-    case NotFound(String $path);
+    case Matched(T $handler);
+    case NotFound;
     case MethodNotAllowed(String $path, HttpMethod $attempted, List<String> $allowed);
 }

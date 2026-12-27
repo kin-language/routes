@@ -4,11 +4,11 @@ final class RoutePresenter<T>
 {
     public function __construct(private readonly ResponsePolicy<T> $policy) {}
 
-    public function describe(RouteOutcome $outcome): T
+    public function describe(RouteOutcome<String> $outcome): T
     {
         return match ($outcome) {
             RouteOutcome::Matched($handler) => $this->policy->matched($handler),
-            RouteOutcome::NotFound($path) => $this->policy->notFound(),
+            RouteOutcome::NotFound => $this->policy->notFound(),
             RouteOutcome::MethodNotAllowed($path, $attempted, $methods) =>
                 $this->policy->methodNotAllowed(allowed: $methods),
         };

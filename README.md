@@ -2,7 +2,9 @@
 
 Start with [bin/routes.kin](bin/routes.kin). It registers five paths, runs example requests in memory and prints a paginated route listing. No web server is involved.
 
-[Router](src/Routing/Router.kin) returns a [RouteOutcome](src/Routing/RouteOutcome.kin). Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.kin) from its [response policy](src/Routing/ResponsePolicy.kin).
+[Router](src/Routing/Router.kin) returns a [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin) because this example uses handler names. `Matched` carries the name. The return type tells Kin which `NotFound` to use even though that case has no fields.
+
+Kin infers the output type of [`RoutePresenter<T>`](src/Routing/RoutePresenter.kin) from its [response policy](src/Routing/ResponsePolicy.kin).
 
 [StatusCode](src/Routing/StatusCode.kin) returns an `Int` for counting hits. [ShowMethods](src/Routing/ShowMethods.kin) and [HideMethods](src/Routing/HideMethods.kin) return a `String` that lists allowed methods or masks a method mismatch as a 404.
 
