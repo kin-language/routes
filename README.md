@@ -46,6 +46,20 @@ This prints `200`, `404` and `405` on separate lines. Add `-- --format=json` to 
 
 Grant `ROUTES_FORMAT` even when it is unset. An unset variable selects `json`. A present value must be exactly `json` or `lines` (at most five UTF-8 bytes). Empty or invalid values exit 1 before reading stdin, even with a command-line override. A missing grant exits 2. Neither diagnostic prints the value.
 
+## Check credential readiness
+
+The standalone [ready command](bin/ready.kin) checks only whether Kin can read an opaque `ROUTES_TOKEN` of 1 to 4,096 bytes. It does **not** authenticate, contact a service or grant access to routes. No other command requires this credential.
+
+Try it with an isolated synthetic value:
+
+```sh
+kin permissions bin/ready.kin
+kin build bin/ready.kin
+env -i ROUTES_TOKEN=synthetic ./build/ready --allow-secret=ROUTES_TOKEN
+```
+
+Success is silent (exit 0). Missing, empty and oversized values all produce `Routes credential unavailable` on stderr (exit 1). Missing or incorrect grants exit 2. The grant takes only the name, never the value. `--allow-env` cannot substitute for `--allow-secret`.
+
 ## Replay a saved batch
 
 The [replay command](bin/replay.kin) reads a regular file instead of stdin. The input name is `requests`. You choose the file at launch, before any application options:

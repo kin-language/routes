@@ -1,0 +1,14 @@
+use Kin\Cli\ExitStatus;
+use Kin\IO\Env;
+use Kin\IO\Stderr;
+
+#[Effects(Effect::SecretRead, Effect::Stderr)]
+readonly $ready = match (Env::readSecret('ROUTES_TOKEN', maxBytes: 4096)) {
+    Ok($token) => true,
+    Err($failure) => false,
+};
+if (!$ready) {
+    Stderr::write("Routes credential unavailable\n");
+    return ExitStatus::Failure;
+}
+return ExitStatus::Success;
