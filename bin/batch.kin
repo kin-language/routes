@@ -1,14 +1,23 @@
 use App\Routing\RoutePresenter;
 use App\Routing\StatusCode;
+use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\IO\Stderr;
 use Kin\IO\Stdin;
 use function App\Routing\demoRouter;
 use function App\Routing\routeJson;
 
-#[Effects(Effect::Stdin, Effect::Stdout, Effect::Stderr)]
+#[Effects(Effect::Args, Effect::Stdin, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $hideMethods = ($args[0] ?? '') == '--hide-methods';
+if ($args->count() > 1 || (!$args->isEmpty() && !$hideMethods)) {
+    Stderr::write("Usage: batch --allow-stdin [-- --hide-methods]\n");
+    return ExitStatus::Usage;
+}
+
+readonly $status = new RoutePresenter(policy: new StatusCode(hideMethods: $hideMethods));
 ($ok, $message) = match (Stdin::readText(maxBytes: 1048576)) {
-    Ok($text) => routeJson($text, demoRouter(), new RoutePresenter(policy: new StatusCode())),
+    Ok($text) => routeJson($text, demoRouter(), $status),
     Err(IoFailure::TooLarge) => (false, 'Batch exceeds 1048576 bytes'),
     Err(IoFailure::InvalidUtf8) => (false, 'Batch must be UTF-8'),
     Err($error) => (false, 'Cannot read batch'),

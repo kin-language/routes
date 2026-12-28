@@ -14,7 +14,15 @@ printf '%s\n' '[{"path":"/books","method":"POST"},{"path":"/missing"},{"path":"/
 
 This writes `[200,404,405]` to stdout in input order and exits 0. A missing route or disallowed method is a valid routing result. The `#[Pure]` routing helper validates the whole batch first.
 
-`#[Effects]` declares stdin, stdout and stderr. If reading or processing the batch fails, the command writes a diagnostic to stderr, leaves stdout empty and exits 1. For example, `[{"path":"/"},{"path":"/books","method":"PATCH"}]` reports `Unknown method at /1/method` without any partial results. Without `--allow-stdin`, Kin exits 2 before reading input.
+To hide whether a path exists when the method is disallowed, put `--hide-methods` after the `--` separator. The same batch now returns `[200,404,404]`:
+
+```sh
+printf '%s\n' '[{"path":"/books","method":"POST"},{"path":"/missing"},{"path":"/","method":"DELETE"}]' | ./build/batch --allow-stdin -- --hide-methods
+```
+
+`Args::all()` sees only the words after `--`. Omit the separator or pass it alone to keep 405 responses. Unknown or extra arguments and a missing `--allow-stdin` grant exit 2 before reading input.
+
+`#[Effects]` declares argument access, stdin, stdout and stderr. If reading or processing the batch fails, the command writes a diagnostic to stderr, leaves stdout empty and exits 1. For example, `[{"path":"/"},{"path":"/books","method":"PATCH"}]` reports `Unknown method at /1/method` without any partial results.
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
