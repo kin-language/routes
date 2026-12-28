@@ -1,11 +1,5 @@
 namespace App\Routing;
 
-use Kin\Http\Header;
-use Kin\Http\HttpFailure;
-use Kin\Http\Request as HttpRequest;
-use Kin\Http\Response;
-use Kin\Http\Status;
-
 final class Router
 {
     public function __construct(private readonly Map<String, Map<String, String>> $routes) {}
@@ -16,29 +10,14 @@ final class Router
         return ($request, $this->resolve($request));
     }
 
-    private function methodsFor(String $target): Map<String, String>
+    public function resolve(Request $request): RouteOutcome<String>
     {
-        $path = $target;
+        $path = $request->routePath();
         // Prefer an explicit route before trying a single trailing slash alias.
         if ($path != '/' && $path->endsWith('/') && !$path->endsWith('//') && !$this->routes->has($path)) {
             $path = $path->beforeLast('/') ?? $path;
         }
-        return $this->routes[$path] ?? [];
-    }
-
-    public function respond(HttpRequest $request): Result<Response, HttpFailure>
-    {
-        $methods = $this->methodsFor($request->url->encodedPath());
-        if ($methods->isEmpty()) { return Response::create(Status::create(404)?); }
-        return match ($methods[$request->method->value]) {
-            Some($handler) => Response::create(Status::create(200)?, headers: [new Header('X-Handler', $handler)]),
-            None => Response::create(Status::create(405)?, headers: [new Header('Allow', $methods->keys()->join(', '))]),
-        };
-    }
-
-    public function resolve(Request $request): RouteOutcome<String>
-    {
-        $methods = $this->methodsFor($request->routePath());
+        $methods = $this->routes[$path] ?? [];
         if ($methods->isEmpty()) {
             return RouteOutcome::NotFound;
         }

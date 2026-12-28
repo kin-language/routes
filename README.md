@@ -27,14 +27,26 @@ kin build bin/http.kin
 ./build/http -- GET 'https://books.example/books/?page=2'
 # Status: 200
 # X-Handler: books.index
+# Cache-Control: no-store
 ./build/http -- DELETE 'https://books.example/books'
 # Status: 405
-# Allow: GET, POST
+# Allow: GET, HEAD, POST
 ./build/http -- GET 'https://books.example/missing'
 # Status: 404
 ```
 
 All three responses exit 0. Unlike a public link, a request URL cannot contain a fragment, even an empty `#`. Only POST, PUT and PATCH accept an optional text body after the URL. An empty argument still counts as a body. Invalid messages exit 1 without printing the URL or body.
+
+The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). They keep the original five paths and their single-slash aliases, and add two book routes. HEAD falls back to GET. The original batch demo still uses its exact path map.
+
+| Request | Result |
+| --- | --- |
+| `GET /books/007` | `200`, `books.show`, with `007` as the plain-text body |
+| `GET /books/latest` | `200`, `books.latest`, because the literal beats `{id}` |
+| `PATCH /books/007` | `403` from [middleware](src/Http/BookPolicy.kin) before the handler runs |
+| `PATCH /books/latest` | `405`, `Allow: GET, HEAD`. Only the literal route participates in method selection. |
+
+The middleware adds `Cache-Control: no-store` after the handler returns. Its own `403` and the router’s `404` and `405` skip that step.
 
 ## Try the same routes over loopback
 
@@ -46,11 +58,13 @@ kin build bin/server.kin
 ./build/server --allow-http-listen=127.0.0.1:18080
 ```
 
-In another terminal, inspect the response headers. The demo returns empty bodies and stores nothing, even on POST.
+In another terminal, inspect the response headers and captured book ID. The demo stores nothing, even on POST.
 
 ```sh
 curl --noproxy '*' -i 'http://127.0.0.1:18080/books/?page=2'  # 200, X-Handler: books.index
-curl --noproxy '*' -i -X DELETE http://127.0.0.1:18080/books  # 405, Allow: GET, POST
+curl --noproxy '*' -i http://127.0.0.1:18080/books/007        # 200, body: 007
+curl --noproxy '*' -i -X PATCH http://127.0.0.1:18080/books/007     # 403
+curl --noproxy '*' -i -X PATCH http://127.0.0.1:18080/books/latest  # 405, Allow: GET, HEAD
 curl --noproxy '*' -i http://127.0.0.1:18080/missing          # 404
 ```
 

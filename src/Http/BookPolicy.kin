@@ -1,0 +1,30 @@
+namespace App\Http;
+
+use Kin\Http\Header;
+use Kin\Http\HttpFailure;
+use Kin\Http\Method;
+use Kin\Http\Middleware;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\Status;
+
+final class BookPolicy implements Middleware
+{
+    public function __construct() {}
+
+    public function before(Request $request): Result<?Response, HttpFailure>
+    {
+        if ($request->method == Method::Patch) {
+            return Ok(Response::create(Status::create(403)?)?);
+        }
+        return Ok(null);
+    }
+
+    public function after(Response $response): Result<Response, HttpFailure>
+    {
+        MutableList<Header> $headers = [];
+        foreach ($response->headers as $header) { $headers[] = $header; }
+        $headers[] = new Header('Cache-Control', 'no-store');
+        return $response->with(headers: $headers->freeze());
+    }
+}

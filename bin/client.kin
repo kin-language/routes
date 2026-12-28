@@ -1,3 +1,4 @@
+use App\Http\Books;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Http\Client;
@@ -6,7 +7,6 @@ use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Url;
 use Kin\IO\Stderr;
-use function App\Routing\demoRouter;
 
 #[Effects(Effect::Args, Effect::HttpSend, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
@@ -24,7 +24,7 @@ if ($args->count() > 1 || ($args->count() == 1 && ($args[0] ?? '') != 'send')) {
 if ($request == null) { return ExitStatus::Failure; }
 
 if ($args->count() == 0) {
-    ?Response $local = match (demoRouter()->respond($request)) {
+    ?Response $local = match (Books::handle($request)) {
         Ok($reply) => $reply,
         Err($error) => null,
     };

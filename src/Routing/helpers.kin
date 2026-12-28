@@ -2,13 +2,18 @@ namespace App\Routing;
 
 function demoRouter(): Router
 {
-    return new Router([
+    return new Router(demoPaths());
+}
+
+function demoPaths(): Map<String, Map<String, String>>
+{
+    return [
         '/' => ['GET' => 'home'],
         '/books' => ['GET' => 'books.index', 'POST' => 'books.create'],
         '/authors' => ['GET' => 'authors.index'],
         '/search' => ['GET' => 'search'],
         '/health' => ['GET' => 'health']
-    ]);
+    ];
 }
 
 #[Pure]

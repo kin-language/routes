@@ -1,3 +1,4 @@
+use App\Http\Books;
 use Kin\Binary\Bytes;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
@@ -7,13 +8,12 @@ use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Url;
 use Kin\IO\Stderr;
-use function App\Routing\demoRouter;
 
 #[Pure]
 function preview(Method $method, Url $url, ?Bytes $body): Result<Response, HttpFailure>
 {
     $request = Request::create($method, $url, body: $body)?;
-    return demoRouter()->respond($request);
+    return Books::handle($request);
 }
 
 #[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]

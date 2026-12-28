@@ -1,0 +1,48 @@
+namespace App\Http;
+
+use Kin\Binary\Bytes;
+use Kin\Http\Header;
+use Kin\Http\HttpFailure;
+use Kin\Http\Method;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\Route;
+use Kin\Http\RouteMatch;
+use Kin\Http\Router;
+use Kin\Http\Status;
+use function App\Routing\demoPaths;
+
+final class Books
+{
+    public static function handle(Request $request): Result<Response, HttpFailure>
+    {
+        MutableList<Route<String>> $routes = [];
+        foreach (demoPaths() as $path => $methods) {
+            foreach ($methods as $verb => $handler) {
+                ?Method $method = match (Method::tryFrom($verb)) { Some($m) => $m, None => null };
+                if ($method == null) { return Response::create(Status::create(500)?); }
+                $routes[] = new Route($method, $path, $handler);
+                if ($path != '/') { $routes[] = new Route($method, $path . '/', $handler); }
+            }
+        }
+        $routes[] = new Route(Method::Get, '/books/{id}', 'books.show');
+        $routes[] = new Route(Method::Patch, '/books/{id}', 'books.update');
+        $routes[] = new Route(Method::Get, '/books/latest', 'books.latest');
+        return match (Router::create($routes->freeze())) {
+            Ok($router) => $router->dispatch($request, Books::reply(...), middleware: [new BookPolicy()]),
+            Err($failure) => Response::create(Status::create(500)?),
+        };
+    }
+
+    public static function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
+    {
+        $handler = new Header('X-Handler', $hit->action);
+        $id = $hit->params['id'] ?? '';
+        if ($id == '') { return Response::create(Status::create(200)?, headers: [$handler]); }
+        return match (Bytes::fromUtf8($id)) {
+            Ok($body) => Response::create(Status::create(200)?, headers: [$handler,
+                new Header('Content-Type', 'text/plain; charset=utf-8')], body: $body),
+            Err($failure) => Response::create(Status::create(500)?),
+        };
+    }
+}
