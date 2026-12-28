@@ -4,11 +4,14 @@ Start with [bin/routes.kin](bin/routes.kin). It uses five paths from the [shared
 
 ## Preview an overnight maintenance window
 
-The [maintenance example](bin/maintenance.kin) shows how the same requests resolve at a date and time you supply. It pauses `books.create` from February 29, 2024 at 23:30 until March 1 at 00:15. It uses `Date` and `TimeOfDay` without reading a clock or assuming a time zone.
+The [maintenance example](bin/maintenance.kin) pauses `books.create` for 45 minutes starting at 23:30 UTC on February 29, 2024. It adds a `Duration` to the starting `Instant` to find the end, without reading a clock.
+
+Supply a UTC date and time as two arguments or a single timestamp with `Z` or a numeric offset. The first two previews below show the same instant. The third shows the end of the window.
 
 ```sh
 kin build bin/maintenance.kin
 ./build/maintenance -- 2024-02-29 23:30:00
+./build/maintenance -- 2024-03-01T00:30:00+01:00
 ./build/maintenance -- 2024-03-01 00:15:00
 ```
 

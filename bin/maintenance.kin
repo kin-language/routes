@@ -6,31 +6,32 @@ use App\Routing\ShowMethods;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\IO\Stderr;
-use Kin\Time\Date;
+use Kin\Time\Duration;
+use Kin\Time\Instant;
 use Kin\Time\TimeFailure;
-use Kin\Time\TimeOfDay;
 use function App\Routing\demoRouter;
 
 #[Pure]
-function maintenanceActive(String $day, String $at): Result<Bool, TimeFailure>
+function maintenanceActive(String $timestamp): Result<Bool, TimeFailure>
 {
-    $date = Date::parse($day)?;
-    $time = TimeOfDay::parse($at)?;
-    $first = Date::of(2024, 2, 29)?;
-    $last = $first->plusDays(1)?;
-    $start = TimeOfDay::of(23, 30, 0)?;
-    $end = TimeOfDay::of(0, 15, 0)?;
-    return Ok(($date == $first && $time->compareTo($start) >= 0)
-        || ($date == $last && $time->compareTo($end) < 0));
+    $at = Instant::parse($timestamp)?;
+    $start = Instant::parse('2024-02-29T23:30:00Z')?;
+    $duration = Duration::seconds(45 * 60)?;
+    $end = $start->plus($duration)?;
+    return Ok($at->compareTo($start) >= 0 && $at->compareTo($end) < 0);
 }
 
 #[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
-if ($args->count() != 2) {
-    Stderr::write("Usage: maintenance -- YYYY-MM-DD HH:MM:SS[.ffffff]\n");
+if ($args->isEmpty() || $args->count() > 2) {
+    Stderr::write("Usage: maintenance -- YYYY-MM-DD HH:MM:SS[.ffffff] or ISO_TIMESTAMP_WITH_OFFSET\n");
     return ExitStatus::Usage;
 }
-readonly ($valid, $paused) = match (maintenanceActive($args[0] ?? '', $args[1] ?? '')) {
+$timestamp = $args[0] ?? '';
+if ($args->count() == 2) {
+    $timestamp = $timestamp . 'T' . ($args[1] ?? '') . 'Z';
+}
+readonly ($valid, $paused) = match (maintenanceActive($timestamp)) {
     Ok($active) => (true, $active),
     Err($failure) => (false, false),
 };
