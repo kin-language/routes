@@ -152,6 +152,30 @@ The [sample batch](examples/requests.json) returns `[200,404,405]` by default. T
 
 Grant a trusted path exactly once. Relative paths start in the launch directory. A missing or duplicate grant, an inaccessible file, a directory or a final symlink exits 2. Invalid content exits 1 with no partial results. `batch` still needs only `--allow-stdin`.
 
+## Route an encrypted sample batch
+
+[seal](bin/seal.kin) encrypts up to 1 MiB of input. [open-batch](bin/open-batch.kin) authenticates and decrypts it before parsing the JSON. It prints only the status array. Each command has permission for one direction.
+
+This example keeps a fresh key and the encrypted batch in memory. It prints `[200,404,405]` for the synthetic sample.
+
+```sh
+kin build bin/seal.kin
+kin build bin/open-batch.kin
+python3 - <<'PY'
+import base64, pathlib, secrets, subprocess
+
+env = {'ROUTES_ARCHIVE_KEY': base64.b64encode(secrets.token_bytes(32)).decode('ascii')}
+sample = pathlib.Path('examples/requests.json').read_bytes()
+sealed = subprocess.run(['./build/seal', '--allow-stdin-bytes', '--allow-stdout-bytes',
+                         '--allow-encrypt=ROUTES_ARCHIVE_KEY'],
+                        input=sample, env=env, stdout=subprocess.PIPE, check=True)
+subprocess.run(['./build/open-batch', '--allow-stdin-bytes', '--allow-decrypt=ROUTES_ARCHIVE_KEY'],
+               input=sealed.stdout, env=env, check=True)
+PY
+```
+
+Both commands fix the context to `routes:demo:requests:v1` in code. Neither trusts the input to choose its own context. A different context, wrong key, damaged envelope or invalid batch exits 1 without output. This example does not prevent replay.
+
 ## Verify a batch before routing
 
 The [verify command](bin/verify.kin) checks a raw 32-byte HMAC-SHA-256 tag against the exact stdin bytes (up to 1 MiB) before decoding UTF-8 or parsing JSON. It can verify tags but cannot sign them. The other commands need no HMAC grants.

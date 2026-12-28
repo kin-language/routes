@@ -1,0 +1,27 @@
+use App\Routing\RoutePresenter;
+use App\Routing\StatusCode;
+use Kin\Binary\Bytes;
+use Kin\Cli\ExitStatus;
+use Kin\Crypto\Cipher;
+use Kin\IO\Stdin;
+use function App\Routing\demoRouter;
+use function App\Routing\routeJson;
+
+#[Effects(Effect::StdinBytes, Effect::Decrypt, Effect::Stdout)]
+// Allow the 1 MiB batch plus the 32-byte KIN1 envelope overhead.
+?Bytes $body = match (Stdin::readBytes(maxBytes: 1048608)) {
+    Ok($envelope) => match (Cipher::decrypt('ROUTES_ARCHIVE_KEY', $envelope, context: 'routes:demo:requests:v1')) {
+        Ok($bytes) => $bytes,
+        Err($failure) => null,
+    },
+    Err($failure) => null,
+};
+if ($body == null) { return ExitStatus::Failure; }
+
+readonly $status = new RoutePresenter(policy: new StatusCode());
+readonly ($ok, $message) = match ($body->toUtf8()) {
+    Ok($json) => routeJson($json, demoRouter(), $status),
+    Err($failure) => (false, ''),
+};
+if (!$ok) { return ExitStatus::Failure; }
+echo $message . "\n";

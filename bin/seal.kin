@@ -1,0 +1,16 @@
+use Kin\Cli\ExitStatus;
+use Kin\Crypto\Cipher;
+use Kin\IO\Stdin;
+use Kin\IO\Stdout;
+
+#[Effects(Effect::StdinBytes, Effect::Encrypt, Effect::StdoutBytes)]
+return match (Stdin::readBytes(maxBytes: 1048576)) {
+    Ok($body) => match (Cipher::encrypt('ROUTES_ARCHIVE_KEY', $body, context: 'routes:demo:requests:v1')) {
+        Ok($envelope) => match (Stdout::writeBytes($envelope)) {
+            Ok($written) => ExitStatus::Success,
+            Err($failure) => ExitStatus::Failure,
+        },
+        Err($failure) => ExitStatus::Failure,
+    },
+    Err($failure) => ExitStatus::Failure,
+};
