@@ -1,0 +1,46 @@
+namespace App\Routing;
+
+use Kin\Cli\OptionError;
+use Kin\Cli\OptionKind;
+use Kin\Cli\Options;
+
+final class Batch
+{
+    #[Pure]
+    public static function options(List<String> $args, String $launch): (?Options, String)
+    {
+        $spec = ['hide-methods' => OptionKind::Flag, 'format' => OptionKind::Value];
+        return match (Options::parse($args, $spec)) {
+            Ok($parsed) => Batch::validate($parsed, $launch),
+            Err(OptionError::InvalidSpec) => (null, 'Invalid option specification'),
+            Err(OptionError::Unknown($i)) => (null, "Unknown option at {$i}"),
+            Err(OptionError::Duplicate($i)) => (null, "Duplicate option at {$i}"),
+            Err(OptionError::MissingValue($i)) => (null, "Expected --format=value at {$i}"),
+            Err(OptionError::UnexpectedValue($i)) => (null, "Flag cannot take a value at {$i}"),
+            Err(OptionError::UnsupportedShort($i)) => (null, "Unsupported short option at {$i}"),
+        };
+    }
+
+    private static function validate(Options $options, String $launch): (?Options, String)
+    {
+        $format = $options->values['format'] ?? 'json';
+        if (!$options->positionals->isEmpty() || ($format != 'json' && $format != 'lines')) {
+            return (null, "Usage: {$launch} [-- [--hide-methods] [--format=json|lines]]");
+        }
+        return ($options, '');
+    }
+
+    #[Pure]
+    public static function report(Options $options, Result<String, IoFailure> $input): (Bool, String)
+    {
+        $hideMethods = $options->flags->contains('hide-methods');
+        $status = new RoutePresenter(policy: new StatusCode(hideMethods: $hideMethods));
+        $lines = ($options->values['format'] ?? 'json') == 'lines';
+        return match ($input) {
+            Ok($text) => routeJson($text, demoRouter(), $status, lines: $lines),
+            Err(IoFailure::TooLarge) => (false, 'Batch exceeds 1048576 bytes'),
+            Err(IoFailure::InvalidUtf8) => (false, 'Batch must be UTF-8'),
+            Err($error) => (false, 'Cannot read batch'),
+        };
+    }
+}

@@ -32,6 +32,21 @@ printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/bat
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
+## Replay a saved batch
+
+The [replay command](bin/replay.kin) reads a regular file instead of stdin. The input name is `requests`. You choose the file at launch, before any application options:
+
+```sh
+kin permissions bin/replay.kin
+kin build bin/replay.kin
+./build/replay --allow-read=requests=examples/requests.json
+./build/replay --allow-read=requests=examples/requests.json -- --format=lines --hide-methods
+```
+
+The [sample batch](examples/requests.json) returns `[200,404,405]` by default. The second command prints `200`, `404` and `404` on separate lines. Both commands use the same 1 MiB limit and JSON validation as stdin.
+
+Grant a trusted path exactly once. Relative paths start in the launch directory. A missing or duplicate grant, an inaccessible file, a directory or a final symlink exits 2. Invalid content exits 1 with no partial results. `batch` still needs only `--allow-stdin`.
+
 ## How the demo works
 
 The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Request.kin) returns an existing request unchanged when `$input is Request`. After that early return, Kin knows the input is a path string and the new request defaults to GET.

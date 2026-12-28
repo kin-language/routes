@@ -1,0 +1,5 @@
+[
+    {"method": "POST", "path": "/books"},
+    {"path": "/missing"},
+    {"method": "DELETE", "path": "/"}
+]

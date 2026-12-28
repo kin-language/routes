@@ -1,0 +1,20 @@
+use App\Routing\Batch;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\IO\File;
+use Kin\IO\Stderr;
+
+#[Effects(Effect::Args, Effect::FileRead, Effect::Stdout, Effect::Stderr)]
+readonly ($options, $problem) = Batch::options(Args::all(), launch: 'replay --allow-read=requests=PATH');
+if ($options == null) {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Usage;
+}
+
+readonly ($ok, $message) = Batch::report($options, File::readText('requests', maxBytes: 1048576));
+if (!$ok) {
+    Stderr::write($message . "\n");
+    return ExitStatus::Failure;
+}
+if (!$message->isEmpty()) { echo $message . "\n"; }
+return ExitStatus::Success;
