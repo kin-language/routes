@@ -47,6 +47,22 @@ The [sample batch](examples/requests.json) returns `[200,404,405]` by default. T
 
 Grant a trusted path exactly once. Relative paths start in the launch directory. A missing or duplicate grant, an inaccessible file, a directory or a final symlink exits 2. Invalid content exits 1 with no partial results. `batch` still needs only `--allow-stdin`.
 
+## Save a report and update the latest copy
+
+The [export command](bin/export.kin) writes the same bytes as `replay` to two files instead of stdout. Use a fresh report name for each run and keep the same `latest` path. Choose distinct paths in trusted, existing directories.
+
+```sh
+kin permissions bin/export.kin
+kin build bin/export.kin
+./build/export --allow-read=requests=examples/requests.json \
+  --allow-create=report=build/run-001.json \
+  --allow-replace=latest=build/latest.json
+```
+
+Both files contain `[200,404,405]` followed by a newline. To save one status per line or mask method mismatches, append `-- --format=lines --hide-methods`. Each input and output has a 1 MiB limit. Success is silent.
+
+Each file is atomic **separately**. If the report already exists, export exits 1 and leaves both files untouched. After creating the report, export creates or replaces `latest`. If that second write fails, the report remains and stderr explains which step failed. Missing or mismatched grants exit 2 before either write.
+
 ## How the demo works
 
 The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Request.kin) returns an existing request unchanged when `$input is Request`. After that early return, Kin knows the input is a path string and the new request defaults to GET.

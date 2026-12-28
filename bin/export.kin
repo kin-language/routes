@@ -1,0 +1,45 @@
+use App\Routing\Batch;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\IO\File;
+use Kin\IO\Stderr;
+
+#[Pure]
+function writeProblem(Result<Int, WriteFailure> $result): String
+{
+    return match ($result) {
+        Ok($bytes) => '',
+        Err(WriteFailure::AlreadyExists) => 'file already exists',
+        Err(WriteFailure::TooLarge) => 'output exceeds 1048576 bytes',
+        Err(WriteFailure::AlreadyWritten) => 'write already attempted',
+        Err(WriteFailure::WriteFailed) => 'write failed',
+    };
+}
+
+#[Effects(Effect::Args, Effect::FileRead, Effect::FileCreate, Effect::FileReplace, Effect::Stderr)]
+readonly $launch = 'export --allow-read=requests=PATH --allow-create=report=PATH --allow-replace=latest=PATH';
+readonly ($options, $problem) = Batch::options(Args::all(), launch: $launch);
+if ($options == null) {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Usage;
+}
+
+readonly ($ok, $message) = Batch::report($options, File::readText('requests', maxBytes: 1048576));
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+$text = $message;
+if (!$message->isEmpty()) { $text = $message . "\n"; }
+
+readonly $create = writeProblem(File::createText('report', $text, maxBytes: 1048576));
+if ($create != '') {
+    Stderr::write("Cannot create report: {$create}\n");
+    return ExitStatus::Failure;
+}
+readonly $replace = writeProblem(File::replaceText('latest', $text, maxBytes: 1048576));
+if ($replace != '') {
+    Stderr::write("Report saved, but cannot update latest: {$replace}\n");
+    return ExitStatus::Failure;
+}
+return ExitStatus::Success;
