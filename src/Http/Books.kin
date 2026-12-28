@@ -14,24 +14,31 @@ use function App\Routing\demoPaths;
 
 final class Books
 {
-    public static function handle(Request $request): Result<Response, HttpFailure>
+    public static function router(): ?Router<String>
     {
         MutableList<Route<String>> $routes = [];
         foreach (demoPaths() as $path => $methods) {
             foreach ($methods as $verb => $handler) {
                 ?Method $method = match (Method::tryFrom($verb)) { Some($m) => $m, None => null };
-                if ($method == null) { return Response::create(Status::create(500)?); }
-                $routes[] = new Route($method, $path, $handler);
+                if ($method == null) { return null; }
+                $routes[] = new Route($method, $path, $handler, name: $handler);
                 if ($path != '/') { $routes[] = new Route($method, $path . '/', $handler); }
             }
         }
-        $routes[] = new Route(Method::Get, '/books/{id}', 'books.show');
-        $routes[] = new Route(Method::Patch, '/books/{id}', 'books.update');
-        $routes[] = new Route(Method::Get, '/books/latest', 'books.latest');
+        $routes[] = new Route(Method::Get, '/books/{id}', 'books.show', name: 'books.show');
+        $routes[] = new Route(Method::Patch, '/books/{id}', 'books.update', name: 'books.update');
+        $routes[] = new Route(Method::Get, '/books/latest', 'books.latest', name: 'books.latest');
         return match (Router::create($routes->freeze())) {
-            Ok($router) => $router->dispatch($request, Books::reply(...), middleware: [new BookPolicy()]),
-            Err($failure) => Response::create(Status::create(500)?),
+            Ok($router) => $router,
+            Err($failure) => null,
         };
+    }
+
+    public static function handle(Request $request): Result<Response, HttpFailure>
+    {
+        $router = Books::router();
+        if ($router == null) { return Response::create(Status::create(500)?); }
+        return $router->dispatch($request, Books::reply(...), middleware: [new BookPolicy()]);
     }
 
     public static function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>

@@ -1,0 +1,29 @@
+use App\Http\Books;
+use Kin\Cli\ExitStatus;
+use Kin\Http\LinkFailure;
+use Kin\Http\Query;
+use Kin\Http\Router;
+use Kin\Http\Url;
+
+#[Pure]
+function links(Router<String> $router, Url $origin, Query $filters): Result<String, LinkFailure>
+{
+    $index = $router->path('books.index')?;
+    $book = $router->url('books.show', origin: $origin, params: ['id' => 'A+B'], query: $filters)?;
+    $latest = $router->path('books.latest')?;
+    $output = "books.index: {$index}\nbooks.show: " . $book->toString() . "\nbooks.update: ";
+    return match ($router->path('books.update', params: ['id' => 'latest'])) {
+        Err(LinkFailure::Shadowed) => Ok("{$output}shadowed by {$latest}\n"),
+        Err($error) => Err($error),
+        Ok($path) => Ok("{$output}{$path}\n"),
+    };
+}
+
+#[Effects(Effect::Stdout)]
+readonly $router = Books::router();
+?Url $origin = match (Url::parse('https://books.example')) { Ok($url) => $url, Err($error) => null };
+?Query $filters = match (Query::parse('tag=fiction&tag=classic')) { Ok($q) => $q, Err($error) => null };
+if ($router == null || $origin == null || $filters == null) { return ExitStatus::Failure; }
+?String $output = match (links($router, $origin, $filters)) { Ok($text) => $text, Err($error) => null };
+if ($output == null) { return ExitStatus::Failure; }
+echo $output;

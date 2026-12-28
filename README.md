@@ -2,6 +2,23 @@
 
 Start with [bin/routes.kin](bin/routes.kin). It uses five paths from the [shared route table](src/Routing/helpers.kin), runs example requests in memory and prints a paginated route listing. No web server is involved.
 
+## Generate links from named routes
+
+The [links command](bin/links.kin) uses the [same router as the listener](src/Http/Books.kin) without opening a socket. Only canonical routes have names, so `path('books.index')` generates `/books` even though `/books/` also matches.
+
+```sh
+kin build bin/links.kin
+./build/links
+```
+
+```text
+books.index: /books
+books.show: https://books.example/books/A%2BB?tag=fiction&tag=classic
+books.update: shadowed by /books/latest
+```
+
+`url()` encodes the decoded ID `A+B` once and preserves both query fields in order. For `books.update`, passing `latest` as the ID would target the literal `/books/latest` instead of `/books/{id}`. Kin returns `LinkFailure::Shadowed` before middleware runs. An actual PATCH to that path gets 405 because the literal route only supports GET and HEAD.
+
 ## Preview a public URL offline
 
 The [url command](bin/url.kin) matches the encoded path against the demo’s GET routes. It makes no network request. Use public examples only: the command prints the full normalized link, including query values and the fragment.
