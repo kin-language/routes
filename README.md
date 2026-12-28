@@ -51,6 +51,22 @@ Kin checks the grant before the script starts, even for the local preview. The g
 
 Appending `send` after `--` calls `Client::send` and can generate DNS and HTTPS traffic. The `.example` host is reserved, so expect a failure rather than a live service. The call has a two-second timeout and a 4,096-byte response limit. It prints only the HTTP status on success and exits 1 on transport failure.
 
+### Check a bearer grant offline
+
+The separate [bearer example](bin/bearer.kin) calls `Client::sendBearer` for `GET https://books.example/books`. Run it with an empty environment so Kin stops before DNS. Both examples below exit 1. Never use a real credential: a valid token would let the client attempt a network request.
+
+```sh
+kin permissions bin/bearer.kin
+kin build bin/bearer.kin
+grant=--allow-http-bearer=ROUTES_DEMO_TOKEN:GET@https://books.example
+env -i ./build/bearer "$grant"
+# Missing demo credential
+env -i ROUTES_DEMO_TOKEN='invalid example' ./build/bearer "$grant"
+# Invalid demo credential
+```
+
+The grant binds the environment name, method and exact origin, including any nondefault port. Kin allows only one origin per credential name in a script. Separate HTTP and secret grants cannot substitute for this grant. The command prints only a status or a fixed error message and never retries anonymously.
+
 ## Preview an overnight maintenance window
 
 The [maintenance example](bin/maintenance.kin) pauses `books.create` for 45 minutes starting at 23:30 UTC on February 29, 2024. It adds a `Duration` to the starting `Instant` to find the end, without reading a clock.

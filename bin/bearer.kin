@@ -1,0 +1,31 @@
+use Kin\Cli\ExitStatus;
+use Kin\Http\Client;
+use Kin\Http\ClientFailure;
+use Kin\Http\Method;
+use Kin\Http\Request;
+use Kin\Http\Url;
+use Kin\IO\Stderr;
+
+#[Effects(Effect::HttpBearer, Effect::Stdout, Effect::Stderr)]
+?Request $request = match (Url::parse('https://books.example/books')) {
+    Ok($url) => match (Request::create(Method::Get, $url)) {
+        Ok($get) => $get,
+        Err($error) => null,
+    },
+    Err($error) => null,
+};
+if ($request == null) { return ExitStatus::Failure; }
+
+(?Int, String) $result = match (Client::sendBearer($request, token: 'ROUTES_DEMO_TOKEN',
+    method: Method::Get, origin: 'https://books.example', timeoutMs: 2000, maxResponseBytes: 4096)) {
+    Ok($response) => ($response->status->code, ''),
+    Err(ClientFailure::MissingCredential) => (null, 'Missing demo credential'),
+    Err(ClientFailure::InvalidCredential) => (null, 'Invalid demo credential'),
+    Err($failure) => (null, 'HTTPS request failed'),
+};
+readonly ($status, $problem) = $result;
+if ($status == null) {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Failure;
+}
+echo "Remote HTTP {$status}\n";
