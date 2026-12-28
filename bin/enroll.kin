@@ -1,0 +1,21 @@
+use Kin\Cli\ExitStatus;
+use Kin\Crypto\Password;
+use Kin\IO\File;
+use Kin\IO\Stderr;
+use Kin\IO\Stdin;
+
+#[Effects(Effect::StdinPassword, Effect::PasswordHash, Effect::FileCreate, Effect::Stderr)]
+readonly $created = match (Stdin::readPassword()) {
+    Ok($password) => match (Password::hash($password)) {
+        Ok($hash) => match (File::createText('operator', $hash->toStorage(), maxBytes: 128)) {
+            Ok($count) => true,
+            Err($error) => false,
+        },
+        Err($error) => false,
+    },
+    Err($error) => false,
+};
+if (!$created) {
+    Stderr::write("Could not create operator record\n");
+    return ExitStatus::Failure;
+}

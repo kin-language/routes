@@ -1,0 +1,30 @@
+use Kin\Cli\ExitStatus;
+use Kin\Crypto\Password;
+use Kin\Crypto\PasswordCheck;
+use Kin\Crypto\PasswordHash;
+use Kin\IO\File;
+use Kin\IO\Stderr;
+use Kin\IO\Stdin;
+use function App\Routing\demoRouter;
+
+#[Effects(Effect::FileRead, Effect::StdinPassword, Effect::PasswordVerify, Effect::Stderr, Effect::Stdout)]
+readonly $decision = match (File::readText('operator', maxBytes: 128)) {
+    Ok($text) => match (PasswordHash::fromStorage($text)) {
+        Ok($stored) => match (Stdin::readPassword()) {
+            Ok($password) => match (Password::verify($password, $stored)) {
+                Ok($check) => $check,
+                Err($error) => PasswordCheck::Rejected,
+            },
+            Err($error) => PasswordCheck::Rejected,
+        },
+        Err($error) => PasswordCheck::Rejected,
+    },
+    Err($error) => PasswordCheck::Rejected,
+};
+if ($decision == PasswordCheck::VerifiedNeedsRehash) {
+    Stderr::write("Operator record needs rehashing\n");
+} else if ($decision != PasswordCheck::Verified) {
+    Stderr::write("Operator access denied\n");
+    return ExitStatus::Failure;
+}
+echo demoRouter()->listing();

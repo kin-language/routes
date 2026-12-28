@@ -119,6 +119,24 @@ env -i ROUTES_TOKEN=synthetic ./build/ready --allow-secret=ROUTES_TOKEN
 
 Success is silent (exit 0). Missing, empty and oversized values all produce `Routes credential unavailable` on stderr (exit 1). Missing or incorrect grants exit 2. The grant takes only the name, never the value. `--allow-env` cannot substitute for `--allow-secret`.
 
+## Try an operator password check
+
+This local example uses a synthetic password and a disposable Argon2id record. [enroll](bin/enroll.kin) creates the record once. [operator](bin/operator.kin) verifies it before printing the route listing. This check applies only to `operator`. The other demos still show their routes without a password.
+
+```sh
+kin build bin/enroll.kin
+kin build bin/operator.kin
+(
+  set -e
+  dir=$(mktemp -d)
+  trap 'rm -f "$dir/operator.phc"; rmdir "$dir"' EXIT
+  printf '%s' 'synthetic-demo' | ./build/enroll --allow-stdin-password --allow-password-hash --allow-create=operator="$dir/operator.phc"
+  printf '%s' 'synthetic-demo' | ./build/operator --allow-stdin-password --allow-password-verify --allow-read=operator="$dir/operator.phc"
+)
+```
+
+Kin reads the exact password bytes, including any final newline. A mismatch exits 1 with no listing. A matching older supported profile prints a rehash reminder on stderr. The verifier cannot generate hashes or rewrite the record. Keep real passwords and stored hashes private.
+
 ## Replay a saved batch
 
 The [replay command](bin/replay.kin) reads a regular file instead of stdin. The input name is `requests`. You choose the file at launch, before any application options:
