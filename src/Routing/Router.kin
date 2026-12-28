@@ -51,7 +51,8 @@ final class Router
         $paths = $this->routes->count();
         $listing = "Registered paths: {$paths}\n";
         $position = 0;
-        foreach (Page::split($this->entries(), perPage: 4) as $page) {
+        $byPath = $this->entries()->sortBy(fn ($route) => $route->path);
+        foreach (Page::split($byPath, perPage: 4) as $page) {
             $listing = $listing . "\nRoutes (page {$page->number})\n";
             foreach ($page->items as $route) {
                 // Only a missing key falls back to the handler name.

@@ -10,7 +10,7 @@ The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Reques
 
 `groupBy` uses the original request order to show which methods people tried on repeated paths. It ignores queries and fragments. `/` appears first with `GET, POST`, then `/books` with `POST, DELETE, GET`. Unlike an `Allow` header, this list includes unsuccessful attempts and repeats.
 
-For reverse lookup, `$router->byHandler()` uses `keyBy` to index [route entries](src/Routing/Route.kin) by handler name. `books.index` identifies `GET /books`. If `GET /library` also uses `books.index`, the example reports `DuplicateKey(1, 3)` instead of choosing a route. These are zero-based positions in listing order, counting each method separately. Forward routing still works with shared handlers.
+For reverse lookup, `$router->byHandler()` uses `keyBy` to index [route entries](src/Routing/Route.kin) by handler name. `books.index` identifies `GET /books`. If `GET /library` also uses `books.index`, the example reports `DuplicateKey(1, 3)` instead of choosing a route. These are zero-based positions in registration order, counting each method separately. Forward routing still works with shared handlers.
 
 If you already have a `Request`, `$router->resolve($request)` returns just the [`RouteOutcome<String>`](src/Routing/RouteOutcome.kin). `Matched` carries the handler name. The return type tells Kin which `NotFound` to use even though that case has no fields.
 
@@ -22,7 +22,7 @@ The [metrics helper](src/Routing/helpers.kin) takes a validated [MatchCounts](sr
 
 The [counts example](bin/counts.kin) starts with 6 hits out of 9 requests. `$batch->with(total: 5)` fails because 6 hits no longer fit. `$batch->with(total: 5, hits: 5)` succeeds because Kin validates the final pair. Neither update changes the original.
 
-[Page::split](src/Routing/Page.kin) groups the listing into pages of four rows. Its generic method accepts strings or immutable records such as `Request`.
+`sortBy` orders a copy of the routes by path before [Page::split](src/Routing/Page.kin) divides the listing into pages of four rows. Equal paths keep their registration order, so `GET /books` still precedes `POST /books`. Sorting the listing leaves the reverse index unchanged.
 
 Each batch reports its last unmatched request, or `none` if every request matched or the batch was empty. In `$lastMiss?->method->value`, only the request can be null. Every request has an HTTP method.
 
