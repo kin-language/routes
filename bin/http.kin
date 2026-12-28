@@ -1,0 +1,50 @@
+use Kin\Binary\Bytes;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Http\HttpFailure;
+use Kin\Http\Method;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\Url;
+use Kin\IO\Stderr;
+use function App\Routing\demoRouter;
+
+#[Pure]
+function preview(Method $method, Url $url, ?Bytes $body): Result<Response, HttpFailure>
+{
+    $request = Request::create($method, $url, body: $body)?;
+    return demoRouter()->respond($request);
+}
+
+#[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+if ($args->count() < 2 || $args->count() > 3) {
+    Stderr::write("Usage: http -- METHOD URL [TEXT_BODY]\n");
+    return ExitStatus::Usage;
+}
+?Method $method = match (Method::tryFrom($args[0] ?? '')) { Some($m) => $m, None => null };
+?Url $url = match (Url::parse($args[1] ?? '')) { Ok($u) => $u, Err($error) => null };
+if ($method == null || $url == null) {
+    Stderr::write("Invalid HTTP method or URL\n");
+    return ExitStatus::Failure;
+}
+?Bytes $body = null;
+if ($args->count() == 3) {
+    $body = match (Bytes::fromUtf8($args[2] ?? '')) { Ok($data) => $data, Err($error) => null };
+    if ($body == null) { return ExitStatus::Failure; }
+}
+(?Response, String) $result = match (preview($method, $url, $body)) {
+    Ok($reply) => ($reply, ''),
+    Err(HttpFailure::Fragment) => (null, 'HTTP requests cannot contain fragments'),
+    Err(HttpFailure::BodyNotAllowed) => (null, 'Request body not allowed for this method'),
+    Err($error) => (null, 'Invalid HTTP message'),
+};
+readonly ($response, $problem) = $result;
+if ($response == null) {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Failure;
+}
+echo "Status: {$response->status->code}\n";
+foreach ($response->headers as $header) {
+    echo "{$header->name}: {$header->value}\n";
+}

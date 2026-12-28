@@ -18,6 +18,24 @@ https://books.example/search?tag=a%2Bb&flag&tag=tea%20%2B%20milk&empty=#results
 
 `Query::parse` keeps both `tag` fields in order with `flag` between them. A literal `+` becomes `%2B`, while a space stays `%20`. A bare `flag` remains distinct from `empty=`. `Url::withQuery` keeps the fragment, which never affects routing. Invalid URLs or queries exit 1 without printing the input.
 
+## Route an HTTP message offline
+
+The [http command](bin/http.kin) validates a `Kin\Http\Request`, routes its encoded path in memory and prints the status and headers of a `Kin\Http\Response`. It never connects to the host or starts a server.
+
+```sh
+kin build bin/http.kin
+./build/http -- GET 'https://books.example/books/?page=2'
+# Status: 200
+# X-Handler: books.index
+./build/http -- DELETE 'https://books.example/books'
+# Status: 405
+# Allow: GET, POST
+./build/http -- GET 'https://books.example/missing'
+# Status: 404
+```
+
+All three responses exit 0. Unlike a public link, a request URL cannot contain a fragment, even an empty `#`. Only POST, PUT and PATCH accept an optional text body after the URL. An empty argument still counts as a body. Invalid messages exit 1 without printing the URL or body.
+
 ## Preview an overnight maintenance window
 
 The [maintenance example](bin/maintenance.kin) pauses `books.create` for 45 minutes starting at 23:30 UTC on February 29, 2024. It adds a `Duration` to the starting `Instant` to find the end, without reading a clock.
