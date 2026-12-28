@@ -2,6 +2,18 @@
 
 Start with [bin/routes.kin](bin/routes.kin). It uses five paths from the [shared route table](src/Routing/helpers.kin), runs example requests in memory and prints a paginated route listing. No web server is involved.
 
+## Preview an overnight maintenance window
+
+The [maintenance example](bin/maintenance.kin) shows how the same requests resolve at a date and time you supply. It pauses `books.create` from February 29, 2024 at 23:30 until March 1 at 00:15. It uses `Date` and `TimeOfDay` without reading a clock or assuming a time zone.
+
+```sh
+kin build bin/maintenance.kin
+./build/maintenance -- 2024-02-29 23:30:00
+./build/maintenance -- 2024-03-01 00:15:00
+```
+
+At the start, `POST /books` reports `503 Service Unavailable`. At the end it returns to `books.create`. `GET /books`, the 405 for `DELETE /books` and the 404 for `/missing` stay the same. Times accept up to six fractional digits. Invalid dates and times exit 2 with no route output.
+
 ## Pipe your own requests
 
 The [batch command](bin/batch.kin) reads one UTF-8 JSON array from stdin, up to 1 MiB including whitespace. With Kin and the Blood SDK on your path, run:

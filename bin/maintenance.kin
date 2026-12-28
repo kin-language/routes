@@ -1,0 +1,57 @@
+use App\Routing\HttpMethod;
+use App\Routing\Request;
+use App\Routing\RouteOutcome;
+use App\Routing\RoutePresenter;
+use App\Routing\ShowMethods;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\IO\Stderr;
+use Kin\Time\Date;
+use Kin\Time\TimeFailure;
+use Kin\Time\TimeOfDay;
+use function App\Routing\demoRouter;
+
+#[Pure]
+function maintenanceActive(String $day, String $at): Result<Bool, TimeFailure>
+{
+    $date = Date::parse($day)?;
+    $time = TimeOfDay::parse($at)?;
+    $first = Date::of(2024, 2, 29)?;
+    $last = $first->plusDays(1)?;
+    $start = TimeOfDay::of(23, 30, 0)?;
+    $end = TimeOfDay::of(0, 15, 0)?;
+    return Ok(($date == $first && $time->compareTo($start) >= 0)
+        || ($date == $last && $time->compareTo($end) < 0));
+}
+
+#[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+if ($args->count() != 2) {
+    Stderr::write("Usage: maintenance -- YYYY-MM-DD HH:MM:SS[.ffffff]\n");
+    return ExitStatus::Usage;
+}
+readonly ($valid, $paused) = match (maintenanceActive($args[0] ?? '', $args[1] ?? '')) {
+    Ok($active) => (true, $active),
+    Err($failure) => (false, false),
+};
+if (!$valid) {
+    Stderr::write("Invalid date or time\n");
+    return ExitStatus::Usage;
+}
+
+readonly $router = demoRouter();
+readonly $presenter = new RoutePresenter(policy: new ShowMethods());
+readonly $books = new Request('/books');
+foreach ([
+    $books->with(method: HttpMethod::Post),
+    $books,
+    $books->with(method: HttpMethod::Delete),
+    new Request('/missing')
+] as $request) {
+    $outcome = $router->resolve($request);
+    $label = $presenter->describe($outcome);
+    if ($paused && $outcome == RouteOutcome::Matched('books.create')) {
+        $label = '503 Service Unavailable';
+    }
+    echo "{$request->method->value} {$request->path} -> {$label}\n";
+}
