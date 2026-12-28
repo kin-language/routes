@@ -1,0 +1,64 @@
+namespace App\Http;
+
+use Kin\Binary\Bytes;
+use Kin\Http\Header;
+use Kin\Http\HttpFailure;
+use Kin\Http\InputFailure;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\Status;
+
+#[Json]
+#[Record]
+final class BookPreview
+{
+    public String $title;
+    public List<?String> $tags;
+
+    private static function title(Request $request): Result<String, InputFailure>
+    {
+        // Only a media type mismatch can select the other decoder.
+        return match ($request->json<BookInput>()) {
+            Ok($book) => Ok($book->title),
+            Err(InputFailure::UnsupportedMediaType) => match ($request->form()) {
+                Ok($form) => match ($form->single('title')) {
+                    Ok($field) => match ($field) {
+                        Some($item) => Ok($item->value ?? ''),
+                        None => Ok(''),
+                    },
+                    Err($cause) => Err(InputFailure::InvalidForm($cause)),
+                },
+                Err($failure) => Err($failure),
+            },
+            Err($failure) => Err($failure),
+        };
+    }
+
+    public static function respond(Request $request, Header $handler): Result<Response, HttpFailure>
+    {
+        ($status, $title) = match (BookPreview::title($request)) {
+            Ok($value) => (200, $value),
+            Err(InputFailure::UnsupportedMediaType) => (415, ''),
+            Err(InputFailure::TooLarge) => (413, ''),
+            Err($failure) => (400, ''),
+        };
+        if ($status != 200) { return Response::create(Status::create($status)?); }
+        if ($title == '') { return Response::create(Status::create(400)?); }
+        return match ($request->query()) {
+            Ok($query) => BookPreview::render(new BookPreview($title, $query->all('tag')->map(fn ($tag) => $tag->value)), $handler),
+            Err($failure) => Response::create(Status::create(400)?),
+        };
+    }
+
+    private static function render(BookPreview $preview, Header $handler): Result<Response, HttpFailure>
+    {
+        return match (Json::encode($preview)) {
+            Ok($json) => match (Bytes::fromUtf8($json)) {
+                Ok($body) => Response::create(Status::create(200)?, headers: [$handler,
+                    new Header('Content-Type', 'application/json')], body: $body),
+                Err($failure) => Response::create(Status::create(500)?),
+            },
+            Err($failure) => Response::create(Status::create(500)?),
+        };
+    }
+}

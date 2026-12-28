@@ -1,0 +1,8 @@
+namespace App\Http;
+
+#[Json]
+#[Record]
+final class BookInput
+{
+    public String $title;
+}

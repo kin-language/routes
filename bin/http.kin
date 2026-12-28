@@ -2,6 +2,7 @@ use App\Http\Books;
 use Kin\Binary\Bytes;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
+use Kin\Http\Header;
 use Kin\Http\HttpFailure;
 use Kin\Http\Method;
 use Kin\Http\Request;
@@ -10,16 +11,18 @@ use Kin\Http\Url;
 use Kin\IO\Stderr;
 
 #[Pure]
-function preview(Method $method, Url $url, ?Bytes $body): Result<Response, HttpFailure>
+function preview(Method $method, Url $url, ?Bytes $body, ?String $type): Result<Response, HttpFailure>
 {
-    $request = Request::create($method, $url, body: $body)?;
+    List<Header> $headers = [];
+    if ($type != null) { $headers = [new Header('Content-Type', $type)]; }
+    $request = Request::create($method, $url, headers: $headers, body: $body)?;
     return Books::handle($request);
 }
 
 #[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
-if ($args->count() < 2 || $args->count() > 3) {
-    Stderr::write("Usage: http -- METHOD URL [TEXT_BODY]\n");
+if ($args->count() < 2 || $args->count() > 4) {
+    Stderr::write("Usage: http -- METHOD URL [TEXT_BODY [CONTENT_TYPE]]\n");
     return ExitStatus::Usage;
 }
 ?Method $method = match (Method::tryFrom($args[0] ?? '')) { Some($m) => $m, None => null };
@@ -29,11 +32,12 @@ if ($method == null || $url == null) {
     return ExitStatus::Failure;
 }
 ?Bytes $body = null;
-if ($args->count() == 3) {
+if ($args->count() >= 3) {
     $body = match (Bytes::fromUtf8($args[2] ?? '')) { Ok($data) => $data, Err($error) => null };
     if ($body == null) { return ExitStatus::Failure; }
 }
-(?Response, String) $result = match (preview($method, $url, $body)) {
+?String $type = match ($args[3]) { Some($value) => $value, None => null };
+(?Response, String) $result = match (preview($method, $url, $body, $type)) {
     Ok($reply) => ($reply, ''),
     Err(HttpFailure::Fragment) => (null, 'HTTP requests cannot contain fragments'),
     Err(HttpFailure::BodyNotAllowed) => (null, 'Request body not allowed for this method'),

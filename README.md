@@ -54,7 +54,7 @@ kin build bin/http.kin
 
 All three responses exit 0. Unlike a public link, a request URL cannot contain a fragment, even an empty `#`. Only POST, PUT and PATCH accept an optional text body after the URL. An empty argument still counts as a body. Invalid messages exit 1 without printing the URL or body.
 
-The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). They keep the original five paths and their single-slash aliases, and add two book routes. HEAD falls back to GET. The original batch demo still uses its exact path map.
+The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). They keep the original five paths and their single-slash aliases, and add book details, the latest book and a preview. HEAD falls back to GET. The original batch demo still uses its exact path map.
 
 | Request | Result |
 | --- | --- |
@@ -64,6 +64,19 @@ The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). T
 | `PATCH /books/latest` | `405`, `Allow: GET, HEAD`. Only the literal route participates in method selection. |
 
 The middleware adds `Cache-Control: no-store` after the handler returns. Its own `403` and the router’s `404` and `405` skip that step.
+
+## Preview a book without saving it
+
+`POST /preview/books` reads a nonempty `title` from the body and ordered `tag` fields from the query. The [preview handler](src/Http/BookPreview.kin) never combines the two sources. The offline command accepts a content type after the body and prints only the response status and headers.
+
+```sh
+./build/http -- POST 'https://books.example/preview/books?title=ignored&tag=a+b&tag=tea' '{"title":"A Book"}' application/json
+./build/http -- POST 'https://books.example/preview/books?tag=a+b&tag=tea' 'title=A+Book&tag=ignored' application/x-www-form-urlencoded
+```
+
+Both return 200. On the listener, both produce `{"title":"A Book","tags":["a+b","tea"]}`. A query `+` stays literal, while a form `+` becomes a space. A bare `tag` becomes `null` and `tag=` becomes an empty string.
+
+Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON must match the [title-only record](src/Http/BookInput.kin). A body without a supported content type returns 415. Kin accepts an optional UTF-8 charset but rejects `+json` subtypes and extra parameters. The listener rejects bodies over 4,096 bytes with 413 before dispatch.
 
 ## Try the same routes over loopback
 
@@ -80,6 +93,7 @@ In another terminal, inspect the response headers and captured book ID. The demo
 ```sh
 curl --noproxy '*' -i 'http://127.0.0.1:18080/books/?page=2'  # 200, X-Handler: books.index
 curl --noproxy '*' -i http://127.0.0.1:18080/books/007        # 200, body: 007
+curl --noproxy '*' -i -H 'Content-Type: application/json' -d '{"title":"A Book"}' 'http://127.0.0.1:18080/preview/books?tag=a+b&tag=tea'
 curl --noproxy '*' -i -X PATCH http://127.0.0.1:18080/books/007     # 403
 curl --noproxy '*' -i -X PATCH http://127.0.0.1:18080/books/latest  # 405, Allow: GET, HEAD
 curl --noproxy '*' -i http://127.0.0.1:18080/missing          # 404
