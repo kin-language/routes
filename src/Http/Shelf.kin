@@ -1,6 +1,7 @@
 namespace App\Http;
 
 use Kin\Html\Html;
+use Kin\Html\HtmlDocument;
 use Kin\Html\HtmlFailure;
 use Kin\Http\HttpFailure;
 use Kin\Http\Query;
@@ -9,13 +10,21 @@ use Kin\Http\Response;
 
 final class Shelf
 {
-    private static function view(List<String> $titles): Result<Html, HtmlFailure>
+    private static function book(String $title): Result<Html, HtmlFailure>
+    {
+        return Html::view('components.book', title: $title);
+    }
+
+    private static function view(List<String> $titles): Result<HtmlDocument, HtmlFailure>
     {
         MutableList<Html> $items = [];
         foreach ($titles as $title) {
-            $items[] = Html::render('<li><em>{{ title }}</em></li>', title: $title)?;
+            $items[] = Shelf::book($title)?;
         }
-        return Html::view('books.shelf', count: $titles->count(), books: $items->freeze());
+        $content = Html::view('books.shelf', count: $titles->count(), books: $items->freeze())?;
+        $heading = 'Reading list';
+        $body = Html::view('layouts.app', title: $heading, content: $content)?;
+        return Html::document(title: $heading, lang: 'en', body: $body);
     }
 
     public static function respond(Request $request): Result<Response, HttpFailure>
