@@ -1,0 +1,7 @@
+<form method="get">
+  <p><label>Book title <input type="text" name="title" value="{{ entry }}"></label></p>
+  <p><label><input type="checkbox" name="samples" value="yes" checked="{{ samples }}"> Include sample books</label></p>
+  <button type="submit">Preview list</button>
+</form>
+<p>Bookmark the preview to reopen your list.</p>
+{{ shelf }}

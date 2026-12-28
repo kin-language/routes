@@ -27,6 +27,7 @@ final class Books
         $routes[] = new Route(Method::Get, '/books/latest', 'books.latest', name: 'books.latest');
         $routes[] = new Route(Method::Post, '/preview/books', 'books.preview', name: 'books.preview');
         $routes[] = new Route(Method::Get, '/shelf', 'books.shelf', name: 'books.shelf');
+        $routes[] = new Route(Method::Get, '/shelf/new', 'books.builder', name: 'books.builder');
         return match (Router::create($routes->freeze())) {
             Ok($router) => $router,
             Err($failure) => null,
@@ -55,6 +56,7 @@ final class Books
     private static function response(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
     {
         if ($hit->action == 'books.shelf') { return Shelf::respond($request); }
+        if ($hit->action == 'books.builder') { return Shelf::builder($request); }
         if ($hit->action == 'books.preview') { return BookPreview::respond($request); }
         return match ($hit->params['id']) {
             Some($id) => Response::text($id),

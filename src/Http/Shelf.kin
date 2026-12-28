@@ -10,12 +10,17 @@ use Kin\Http\Response;
 
 final class Shelf
 {
+    private static function samples(): List<String>
+    {
+        return ['Pride & Prejudice', 'The Left Hand of Darkness', 'The Wind in the Willows'];
+    }
+
     private static function book(String $title): Result<Html, HtmlFailure>
     {
         return Html::view('components.book', title: $title);
     }
 
-    private static function view(List<String> $titles): Result<HtmlDocument, HtmlFailure>
+    private static function view(List<String> $titles, ?String $entry = null, Bool $samples = false): Result<HtmlDocument, HtmlFailure>
     {
         MutableList<Html> $items = [];
         foreach ($titles as $title) {
@@ -23,8 +28,39 @@ final class Shelf
         }
         $content = Html::view('books.shelf', count: $titles->count(), books: $items->freeze())?;
         $heading = 'Reading list';
+        if ($entry != null) {
+            $heading = 'Build a reading list';
+            $content = Html::view('books.builder', entry: $entry, samples: $samples, shelf: $content)?;
+        }
         $body = Html::view('layouts.app', title: $heading, content: $content)?;
         return Html::document(title: $heading, lang: 'en', body: $body);
+    }
+
+    public static function builder(Request $request): Result<Response, HttpFailure>
+    {
+        ?Query $fields = match ($request->formQuery()) { Ok($q) => $q, Err($error) => null };
+        if ($fields == null) { return Response::empty(400); }
+        ?String $title = null;
+        $samples = false;
+        foreach ($fields->fields() as $field) {
+            $value = $field->value;
+            if ($value == null) { return Response::empty(400); }
+            if ($field->name == 'title' && $title == null) {
+                $title = $value;
+            } else if ($field->name == 'samples' && $value == 'yes' && !$samples) {
+                $samples = true;
+            } else { return Response::empty(400); }
+        }
+        $entry = $title ?? '';
+        MutableList<String> $titles = [];
+        if ($entry != '') { $titles[] = $entry; }
+        if ($samples) {
+            foreach (Shelf::samples() as $sample) { $titles[] = $sample; }
+        }
+        return match (Shelf::view($titles->freeze(), entry: $entry, samples: $samples)) {
+            Ok($page) => Response::html($page),
+            Err($failure) => Response::empty(500),
+        };
     }
 
     public static function respond(Request $request): Result<Response, HttpFailure>
@@ -37,10 +73,8 @@ final class Shelf
             if ($title == null || $title == '') { return Response::empty(400); }
             $titles[] = $title;
         }
-        if ($titles->isEmpty()) {
-            $titles = ['Pride & Prejudice', 'The Left Hand of Darkness', 'The Wind in the Willows'];
-        }
-        return match (Shelf::view($titles->freeze())) {
+        $books = match ($titles->isEmpty()) { true => Shelf::samples(), false => $titles->freeze() };
+        return match (Shelf::view($books)) {
             Ok($page) => Response::html($page),
             Err($failure) => Response::empty(500),
         };

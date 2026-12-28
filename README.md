@@ -67,6 +67,10 @@ The middleware adds `Cache-Control: no-store` after the handler returns. Its own
 
 ## Render a reading list
 
+Open `/shelf/new` to build a list with a [GET form](resources/views/books/builder.kin.html). Enter a title, optionally include the three sample books and choose **Preview list**. The URL holds the preview, so you can bookmark it. Nothing is saved on the server. Use public titles only.
+
+`Request::formQuery()` reads `/shelf/new?title=C%2B%2B+%26+Tea&samples=yes` as `C++ & Tea` with samples selected. A raw `+` means a space here. The original `/shelf` route still uses `query()`, so `/shelf?book=A+B` displays `A+B`. The builder rejects duplicate or unknown fields and checkbox values other than `yes` with 400.
+
 Open `/shelf` on the loopback server below for three sample books. To supply your own titles, use one `book` query field per title, for example `/shelf?book=Tea%20%26%20Milk&book=Volume%20%3C2%3E`. The page keeps their order. A bare or empty `book` returns 400.
 
 The [shelf handler](src/Http/Shelf.kin) renders each title through a typed [book component](resources/views/components/book.kin.html). The [shelf view](resources/views/books/shelf.kin.html) passes its list and count to the [page layout](resources/views/layouts/app.kin.html). `Html::document` wraps the layout in a complete English page with a title and viewport, and `Response::html` sends it as UTF-8 HTML with `nosniff`. Rebuild after editing a template. Kin embeds all three in the binary, so the listener needs no file grant.
@@ -86,7 +90,7 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON
 
 ## Try the same routes over loopback
 
-The optional [server](bin/server.kin) validates the route table once before opening the socket. An invalid table exits 1 without binding. Each request reuses the immutable table and gets a fresh `BookPolicy`. Only this command listens for connections. With Blood 0.0.25, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
+The optional [server](bin/server.kin) validates the route table once before opening the socket. An invalid table exits 1 without binding. Each request reuses the immutable table and gets a fresh `BookPolicy`. Only this command listens for connections. With Blood 0.0.26, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
 
 ```sh
 kin permissions bin/server.kin
