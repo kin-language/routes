@@ -3,7 +3,9 @@ use Kin\Cli\ExitStatus;
 use Kin\Http\Server;
 
 #[Effects(Effect::HttpListen)]
-return match (Server::serve(Books::handle(...), listen: '127.0.0.1:18080',
+readonly $table = Books::router();
+if ($table == null) { return ExitStatus::Failure; }
+return match (Server::serve(Books::dispatch(...), router: $table, listen: '127.0.0.1:18080',
     maxBodyBytes: 4096, readTimeoutMs: 5000, writeTimeoutMs: 5000)) {
     Ok($served) => ExitStatus::Success,
     Err($failure) => ExitStatus::Failure,

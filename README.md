@@ -67,7 +67,7 @@ The middleware adds `Cache-Control: no-store` after the handler returns. Its own
 
 ## Try the same routes over loopback
 
-The optional [server](bin/server.kin) creates the demo router for each request. Only this command listens for connections. With Blood 0.0.25, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
+The optional [server](bin/server.kin) validates the route table once before opening the socket. An invalid table exits 1 without binding. Each request reuses the immutable table and gets a fresh `BookPolicy`. Only this command listens for connections. With Blood 0.0.25, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
 
 ```sh
 kin permissions bin/server.kin

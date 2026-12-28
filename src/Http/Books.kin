@@ -38,6 +38,11 @@ final class Books
     {
         $router = Books::router();
         if ($router == null) { return Response::create(Status::create(500)?); }
+        return Books::dispatch($request, $router);
+    }
+
+    public static function dispatch(Request $request, Router<String> $router): Result<Response, HttpFailure>
+    {
         return $router->dispatch($request, Books::reply(...), middleware: [new BookPolicy()]);
     }
 
