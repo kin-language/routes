@@ -1,0 +1,49 @@
+use App\Routing\RoutePresenter;
+use App\Routing\StatusCode;
+use Kin\Binary\Bytes;
+use Kin\Cli\ExitStatus;
+use Kin\Crypto\Hmac;
+use Kin\IO\File;
+use Kin\IO\Stderr;
+use Kin\IO\Stdin;
+use function App\Routing\demoRouter;
+use function App\Routing\routeJson;
+
+#[Effects(Effect::FileReadBytes, Effect::StdinBytes, Effect::HmacVerify, Effect::Stdout, Effect::Stderr)]
+?Bytes $tag = match (File::readBytes('tag', maxBytes: 32)) {
+    Ok($bytes) => $bytes,
+    Err($error) => null,
+};
+if ($tag == null) {
+    Stderr::write("Cannot read batch tag\n");
+    return ExitStatus::Failure;
+}
+?Bytes $body = match (Stdin::readBytes(maxBytes: 1048576)) {
+    Ok($bytes) => $bytes,
+    Err($error) => null,
+};
+if ($body == null) {
+    Stderr::write("Cannot read batch (1 MiB maximum)\n");
+    return ExitStatus::Failure;
+}
+
+readonly $problem = match (Hmac::verifySha256('ROUTES_BATCH_KEY', $body, $tag)) {
+    Ok(true) => '',
+    Ok(false) => 'Batch rejected',
+    Err($error) => 'Verification key unavailable',
+};
+if ($problem != '') {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Failure;
+}
+
+readonly $status = new RoutePresenter(policy: new StatusCode());
+readonly ($ok, $message) = match ($body->toUtf8()) {
+    Ok($json) => routeJson($json, demoRouter(), $status),
+    Err($error) => (false, 'Batch must be UTF-8'),
+};
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+echo $message . "\n";

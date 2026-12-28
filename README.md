@@ -134,6 +134,30 @@ The [sample batch](examples/requests.json) returns `[200,404,405]` by default. T
 
 Grant a trusted path exactly once. Relative paths start in the launch directory. A missing or duplicate grant, an inaccessible file, a directory or a final symlink exits 2. Invalid content exits 1 with no partial results. `batch` still needs only `--allow-stdin`.
 
+## Verify a batch before routing
+
+The [verify command](bin/verify.kin) checks a raw 32-byte HMAC-SHA-256 tag against the exact stdin bytes (up to 1 MiB) before decoding UTF-8 or parsing JSON. It can verify tags but cannot sign them. The other commands need no HMAC grants.
+
+This example uses Python to create a disposable test key and tag for the sample batch. Only the key name appears in the launch grant. The command prints `[200,404,405]`.
+
+```sh
+kin build bin/verify.kin
+python3 - <<'PY'
+import hmac, pathlib, secrets, subprocess, tempfile
+
+body = pathlib.Path('examples/requests.json').read_bytes()
+key = secrets.token_hex(32)
+with tempfile.TemporaryDirectory() as directory:
+    tag = pathlib.Path(directory) / 'batch.tag'
+    tag.write_bytes(hmac.digest(key.encode(), body, 'sha256'))
+    subprocess.run(['./build/verify', '--allow-stdin-bytes',
+                    f'--allow-read-bytes=tag={tag}', '--allow-hmac-verify=ROUTES_BATCH_KEY'],
+                   input=body, env={'ROUTES_BATCH_KEY': key}, check=True)
+PY
+```
+
+Changing even a trailing newline invalidates the tag. Rejected or malformed batches exit 1 with empty stdout. Missing or mismatched grants exit 2. Verification does not prevent replay of a previously accepted batch.
+
 ## Save a report and update the latest copy
 
 The [export command](bin/export.kin) writes the same bytes as `replay` to two files instead of stdout. Use a fresh report name for each run and keep the same `latest` path. Choose distinct paths in trusted, existing directories.
