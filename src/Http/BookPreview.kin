@@ -1,12 +1,9 @@
 namespace App\Http;
 
-use Kin\Binary\Bytes;
-use Kin\Http\Header;
 use Kin\Http\HttpFailure;
 use Kin\Http\InputFailure;
 use Kin\Http\Request;
 use Kin\Http\Response;
-use Kin\Http\Status;
 
 #[Json]
 #[Record]
@@ -34,7 +31,7 @@ final class BookPreview
         };
     }
 
-    public static function respond(Request $request, Header $handler): Result<Response, HttpFailure>
+    public static function respond(Request $request): Result<Response, HttpFailure>
     {
         ($status, $title) = match (BookPreview::title($request)) {
             Ok($value) => (200, $value),
@@ -42,23 +39,11 @@ final class BookPreview
             Err(InputFailure::TooLarge) => (413, ''),
             Err($failure) => (400, ''),
         };
-        if ($status != 200) { return Response::create(Status::create($status)?); }
-        if ($title == '') { return Response::create(Status::create(400)?); }
+        if ($status != 200) { return Response::empty($status); }
+        if ($title == '') { return Response::empty(400); }
         return match ($request->query()) {
-            Ok($query) => BookPreview::render(new BookPreview($title, $query->all('tag')->map(fn ($tag) => $tag->value)), $handler),
-            Err($failure) => Response::create(Status::create(400)?),
-        };
-    }
-
-    private static function render(BookPreview $preview, Header $handler): Result<Response, HttpFailure>
-    {
-        return match (Json::encode($preview)) {
-            Ok($json) => match (Bytes::fromUtf8($json)) {
-                Ok($body) => Response::create(Status::create(200)?, headers: [$handler,
-                    new Header('Content-Type', 'application/json')], body: $body),
-                Err($failure) => Response::create(Status::create(500)?),
-            },
-            Err($failure) => Response::create(Status::create(500)?),
+            Ok($query) => Response::json(new BookPreview($title, $query->all('tag')->map(fn ($tag) => $tag->value))),
+            Err($failure) => Response::empty(400),
         };
     }
 }

@@ -1,7 +1,5 @@
 namespace App\Http;
 
-use Kin\Binary\Bytes;
-use Kin\Http\Header;
 use Kin\Http\HttpFailure;
 use Kin\Http\Method;
 use Kin\Http\Request;
@@ -9,7 +7,6 @@ use Kin\Http\Response;
 use Kin\Http\Route;
 use Kin\Http\RouteMatch;
 use Kin\Http\Router;
-use Kin\Http\Status;
 use function App\Routing\demoPaths;
 
 final class Books
@@ -38,7 +35,7 @@ final class Books
     public static function handle(Request $request): Result<Response, HttpFailure>
     {
         $router = Books::router();
-        if ($router == null) { return Response::create(Status::create(500)?); }
+        if ($router == null) { return Response::empty(500); }
         return Books::dispatch($request, $router);
     }
 
@@ -49,14 +46,14 @@ final class Books
 
     public static function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
     {
-        $handler = new Header('X-Handler', $hit->action);
-        if ($hit->action == 'books.preview') { return BookPreview::respond($request, $handler); }
-        $id = $hit->params['id'] ?? '';
-        if ($id == '') { return Response::create(Status::create(200)?, headers: [$handler]); }
-        return match (Bytes::fromUtf8($id)) {
-            Ok($body) => Response::create(Status::create(200)?, headers: [$handler,
-                new Header('Content-Type', 'text/plain; charset=utf-8')], body: $body),
-            Err($failure) => Response::create(Status::create(500)?),
+        $response = match ($hit->action == 'books.preview') {
+            true => BookPreview::respond($request)?,
+            false => match ($hit->params['id']) {
+                Some($id) => Response::text($id)?,
+                None => Response::empty(200)?,
+            },
         };
+        if ($response->status->code != 200) { return Ok($response); }
+        return $response->withHeader('X-Handler', $hit->action);
     }
 }

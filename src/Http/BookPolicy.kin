@@ -5,7 +5,6 @@ use Kin\Http\Method;
 use Kin\Http\Middleware;
 use Kin\Http\Request;
 use Kin\Http\Response;
-use Kin\Http\Status;
 
 final class BookPolicy implements Middleware
 {
@@ -14,7 +13,7 @@ final class BookPolicy implements Middleware
     public function before(Request $request): Result<?Response, HttpFailure>
     {
         if ($request->method == Method::Patch) {
-            return Ok(Response::create(Status::create(403)?)?);
+            return Ok(Response::empty(403)?);
         }
         return Ok(null);
     }
