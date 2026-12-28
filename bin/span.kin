@@ -1,0 +1,51 @@
+use Kin\Binary\Bytes;
+use Kin\Binary\BinaryFailure;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\IO\Stderr;
+
+#[Pure]
+function encodeSpan(String $hex): Result<String, BinaryFailure>
+{
+    $span = Bytes::fromHex($hex)?;
+    $version = Bytes::fromHex('01')?;
+    $label = $version->concat(other: $span)?;
+    return Ok($label->toBase64Url());
+}
+
+#[Pure]
+function decodeSpan(String $text): ?String
+{
+    ?Bytes $label = match (Bytes::fromBase64Url($text)) {
+        Ok($bytes) => $bytes,
+        Err($error) => null,
+    };
+    if ($label == null || $label->byteLength() != 9 || ($label[0] ?? 0) != 1) { return null; }
+    return match ($label->sliceBytes(start: 1)) {
+        Some($span) => $span->toHex(),
+        None => null,
+    };
+}
+
+#[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $mode = $args[0] ?? '';
+if ($args->count() != 2 || ($mode != 'encode' && $mode != 'decode')) {
+    Stderr::write("Usage: span -- encode HEX or span -- decode LABEL\n");
+    return ExitStatus::Usage;
+}
+readonly $input = $args[1] ?? '';
+?String $result = null;
+if ($mode == 'decode') {
+    $result = decodeSpan($input);
+} else if ($input->byteLength() == 16) {
+    $result = match (encodeSpan($input)) {
+        Ok($text) => $text,
+        Err($error) => null,
+    };
+}
+if ($result == null) {
+    Stderr::write("Invalid span ID or label\n");
+    return ExitStatus::Failure;
+}
+echo $result . "\n";

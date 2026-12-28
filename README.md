@@ -58,6 +58,18 @@ kin build bin/trace.kin
 
 The label contains a batch UUID (`toString()`), an eight-byte span ID (`toHex()`) and a sampling bucket from 0 through 99. For example, a log collector could keep buckets 0 through 9 for a 10% sample. These labels are public identifiers, never credentials. Invalid input produces only the error, without a label.
 
+## Convert a span ID for a URL
+
+Pass just the `span=` value from a trace to [span](bin/span.kin). The command needs no random grant. These examples convert `001122334455feff` to `AQARIjNEVf7_` and back:
+
+```sh
+kin build bin/span.kin
+./build/span -- encode 001122334455feff
+./build/span -- decode AQARIjNEVf7_
+```
+
+The 12-character label encodes a version byte (`01`) followed by the eight span bytes in unpadded Base64URL. Decoding checks the length and version before slicing off the prefix and returning lowercase hex. Invalid data exits 1 with empty stdout. The label is reversible and provides no authentication.
+
 ## Measure batch processing time
 
 The [timed command](bin/timed.kin) keeps the same stdout and options as `batch`. On success it writes the UTC start time and elapsed microseconds to stderr. Only this command needs clock grants.
