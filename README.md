@@ -36,6 +36,26 @@ kin build bin/http.kin
 
 All three responses exit 0. Unlike a public link, a request URL cannot contain a fragment, even an empty `#`. Only POST, PUT and PATCH accept an optional text body after the URL. An empty argument still counts as a body. Invalid messages exit 1 without printing the URL or body.
 
+## Try the same routes over loopback
+
+The optional [server](bin/server.kin) creates the demo router for each request. Only this command listens for connections. With Blood 0.0.25, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
+
+```sh
+kin permissions bin/server.kin
+kin build bin/server.kin
+./build/server --allow-http-listen=127.0.0.1:18080
+```
+
+In another terminal, inspect the response headers. The demo returns empty bodies and stores nothing, even on POST.
+
+```sh
+curl --noproxy '*' -i 'http://127.0.0.1:18080/books/?page=2'  # 200, X-Handler: books.index
+curl --noproxy '*' -i -X DELETE http://127.0.0.1:18080/books  # 405, Allow: GET, POST
+curl --noproxy '*' -i http://127.0.0.1:18080/missing          # 404
+```
+
+Press Ctrl-C to stop. This development listener accepts one HTTP/1.1 request per connection, one at a time. It requires the exact `Host: 127.0.0.1:18080`, caps request bodies at 4,096 bytes and gives reads and writes five seconds each. Other local processes can connect. The listen grant gives no outbound access.
+
 ## Inspect an optional HTTPS client
 
 The [client example](bin/client.kin) uses a fixed `GET https://books.example/health` request with no credentials. Building it requires libcurl with HTTPS and asynchronous DNS. These commands inspect the grant and route the request locally without making a network call:
