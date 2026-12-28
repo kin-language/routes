@@ -2,6 +2,22 @@
 
 Start with [bin/routes.kin](bin/routes.kin). It uses five paths from the [shared route table](src/Routing/helpers.kin), runs example requests in memory and prints a paginated route listing. No web server is involved.
 
+## Preview a public URL offline
+
+The [url command](bin/url.kin) matches the encoded path against the demo’s GET routes. It makes no network request. Use public examples only: the command prints the full normalized link, including query values and the fragment.
+
+```sh
+kin build bin/url.kin
+./build/url -- 'HTTPS://Books.Example:443/search?tag=a+b&flag&tag=tea%20%2B%20milk&empty=#results'
+```
+
+```text
+GET /search -> search
+https://books.example/search?tag=a%2Bb&flag&tag=tea%20%2B%20milk&empty=#results
+```
+
+`Query::parse` keeps both `tag` fields in order with `flag` between them. A literal `+` becomes `%2B`, while a space stays `%20`. A bare `flag` remains distinct from `empty=`. `Url::withQuery` keeps the fragment, which never affects routing. Invalid URLs or queries exit 1 without printing the input.
+
 ## Preview an overnight maintenance window
 
 The [maintenance example](bin/maintenance.kin) pauses `books.create` for 45 minutes starting at 23:30 UTC on February 29, 2024. It adds a `Duration` to the starting `Instant` to find the end, without reading a clock.

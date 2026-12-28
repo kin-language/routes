@@ -1,0 +1,50 @@
+use App\Routing\Request;
+use App\Routing\RoutePresenter;
+use App\Routing\ShowMethods;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Http\Query;
+use Kin\Http\Url;
+use Kin\IO\Stderr;
+use function App\Routing\demoRouter;
+
+#[Pure]
+function publicLink(Url $url): ?String
+{
+    return match ($url->encodedQuery()) {
+        None => $url->toString(),
+        Some($raw) => match (Query::parse($raw)) {
+            Ok($query) => match ($url->withQuery($query)) {
+                Ok($link) => $link->toString(),
+                Err($error) => null,
+            },
+            Err($error) => null,
+        },
+    };
+}
+
+#[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+if ($args->count() != 1) {
+    Stderr::write("Usage: url -- PUBLIC_URL\n");
+    return ExitStatus::Usage;
+}
+?Url $url = match (Url::parse($args[0] ?? '')) {
+    Ok($parsed) => $parsed,
+    Err($error) => null,
+};
+if ($url == null) {
+    Stderr::write("Invalid HTTP(S) URL\n");
+    return ExitStatus::Failure;
+}
+readonly $link = publicLink($url);
+if ($link == null) {
+    Stderr::write("Invalid URL query\n");
+    return ExitStatus::Failure;
+}
+
+readonly $request = new Request(path: $url->encodedPath());
+readonly $route = demoRouter()->resolve($request);
+readonly $presenter = new RoutePresenter(policy: new ShowMethods());
+echo "GET {$request->path} -> " . $presenter->describe($route) . "\n";
+echo "{$link}\n";
