@@ -30,7 +30,7 @@ Each batch reports its last unmatched request, or `none` if every request matche
 
 The separate [Request lines](src/Routing/RequestLines.kin) example reads a single string with both LF and CRLF line endings. `RequestLines::create()` compiles all four patterns before calling the private constructor. The resulting reader can reuse them across reports.
 
-`Regex->split` keeps empty fields. `$reader->report()` passes its private `nonEmpty` method to `filter` as a callable, so the list can skip empty lines without making the method public. These examples don’t affect the batch metrics.
+`Regex->split` keeps empty fields. The report skips empty lines during indexed iteration because `filter` would renumber the results. With a blank line at line 3, `GET books` is the fifth nonempty request but the error points to line 6 in the input. These examples don’t affect the batch metrics.
 
 `find` captures `method` and `path` from `METHOD /path`. `Request::fromMatch` checks the method against `HttpMethod`. `GET books` is malformed, `GET /missing` reaches the router and returns 404, and `DELETE /authors` returns 405.
 
