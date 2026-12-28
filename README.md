@@ -47,6 +47,18 @@ printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/bat
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
+## Measure batch processing time
+
+The [timed command](bin/timed.kin) keeps the same stdout and options as `batch`. On success it writes the UTC start time and elapsed microseconds to stderr. Only this command needs clock grants.
+
+```sh
+kin permissions bin/timed.kin
+kin build bin/timed.kin
+./build/timed --allow-stdin --allow-wall-clock --allow-monotonic-clock < examples/requests.json
+```
+
+`Clock::now()` supplies the timestamp. Two monotonic `Clock::tick()` readings measure decoding, routing and formatting with `elapsedSince()`. The interval excludes waiting for stdin and writing the result. A failed batch prints only its error, without a timing line.
+
 ## Configure the default output format
 
 Use [configured](bin/configured.kin) to set a default for stdin batches with `ROUTES_FORMAT`. The regular `batch` command ignores the environment and still needs only `--allow-stdin`.

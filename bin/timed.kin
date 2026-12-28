@@ -1,0 +1,27 @@
+use App\Routing\Batch;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\IO\Stderr;
+use Kin\IO\Stdin;
+use Kin\Time\Clock;
+
+#[Effects(Effect::Args, Effect::Stdin, Effect::WallClock, Effect::MonotonicClock, Effect::Stdout, Effect::Stderr)]
+readonly $launch = 'timed --allow-stdin --allow-wall-clock --allow-monotonic-clock';
+readonly ($options, $problem) = Batch::options(Args::all(), launch: $launch);
+if ($options == null) {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Usage;
+}
+
+readonly $input = Stdin::readText(maxBytes: 1048576);
+readonly $started = Clock::now()->toIso();
+readonly $start = Clock::tick();
+readonly ($ok, $message) = Batch::report($options, $input);
+readonly $micros = Clock::tick()->elapsedSince($start)->totalMicroseconds();
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+if (!$message->isEmpty()) { echo $message . "\n"; }
+Stderr::write("Batch started {$started}; processing took {$micros} us\n");
+return ExitStatus::Success;
