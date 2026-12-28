@@ -54,7 +54,7 @@ kin build bin/http.kin
 
 All three responses exit 0. Unlike a public link, a request URL cannot contain a fragment, even an empty `#`. Only POST, PUT and PATCH accept an optional text body after the URL. An empty argument still counts as a body. Invalid messages exit 1 without printing the URL or body.
 
-The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). They keep the original five paths and their single-slash aliases, and add book details, the latest book and a preview. HEAD falls back to GET. The original batch demo still uses its exact path map.
+The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). They keep the original five paths and their single-slash aliases, and add book details, the latest book, a preview and a reading list. HEAD falls back to GET. The original batch demo still uses its exact path map.
 
 | Request | Result |
 | --- | --- |
@@ -64,6 +64,12 @@ The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). T
 | `PATCH /books/latest` | `405`, `Allow: GET, HEAD`. Only the literal route participates in method selection. |
 
 The middleware adds `Cache-Control: no-store` after the handler returns. Its own `403` and the router’s `404` and `405` skip that step.
+
+## Render a reading list
+
+Open `/shelf` on the loopback server below for three sample books. To supply your own titles, use one `book` query field per title, for example `/shelf?book=Tea%20%26%20Milk&book=Volume%20%3C2%3E`. The page keeps their order. A bare or empty `book` returns 400.
+
+The [shelf view](src/Http/Shelf.kin) passes each title to a named text slot in `Html::render`. The outer template takes an integer count and a list of typed HTML fragments, so the browser displays `Volume <2>` as text. `Response::html` sends the result as UTF-8 HTML with `nosniff`.
 
 ## Preview a book without saving it
 

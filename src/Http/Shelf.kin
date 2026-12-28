@@ -1,0 +1,40 @@
+namespace App\Http;
+
+use Kin\Html\Html;
+use Kin\Html\HtmlFailure;
+use Kin\Http\HttpFailure;
+use Kin\Http\Query;
+use Kin\Http\Request;
+use Kin\Http\Response;
+
+final class Shelf
+{
+    private static function view(List<String> $titles): Result<Html, HtmlFailure>
+    {
+        MutableList<Html> $items = [];
+        foreach ($titles as $title) {
+            $items[] = Html::render('<li><em>{{ title }}</em></li>', title: $title)?;
+        }
+        return Html::render('<h1>Reading list</h1><p>Books: <strong>{{ count }}</strong></p><ol>{{ books }}</ol>',
+            count: $titles->count(), books: $items->freeze());
+    }
+
+    public static function respond(Request $request): Result<Response, HttpFailure>
+    {
+        ?Query $query = match ($request->query()) { Ok($q) => $q, Err($error) => null };
+        if ($query == null) { return Response::empty(400); }
+        MutableList<String> $titles = [];
+        foreach ($query->all('book') as $field) {
+            $title = $field->value;
+            if ($title == null || $title == '') { return Response::empty(400); }
+            $titles[] = $title;
+        }
+        if ($titles->isEmpty()) {
+            $titles = ['Pride & Prejudice', 'The Left Hand of Darkness', 'The Wind in the Willows'];
+        }
+        return match (Shelf::view($titles->freeze())) {
+            Ok($page) => Response::html($page),
+            Err($failure) => Response::empty(500),
+        };
+    }
+}

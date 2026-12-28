@@ -26,6 +26,7 @@ final class Books
         $routes[] = new Route(Method::Patch, '/books/{id}', 'books.update', name: 'books.update');
         $routes[] = new Route(Method::Get, '/books/latest', 'books.latest', name: 'books.latest');
         $routes[] = new Route(Method::Post, '/preview/books', 'books.preview', name: 'books.preview');
+        $routes[] = new Route(Method::Get, '/shelf', 'books.shelf', name: 'books.shelf');
         return match (Router::create($routes->freeze())) {
             Ok($router) => $router,
             Err($failure) => null,
@@ -46,14 +47,18 @@ final class Books
 
     public static function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
     {
-        $response = match ($hit->action == 'books.preview') {
-            true => BookPreview::respond($request)?,
-            false => match ($hit->params['id']) {
-                Some($id) => Response::text($id)?,
-                None => Response::empty(200)?,
-            },
-        };
+        $response = Books::response($request, $hit)?;
         if ($response->status->code != 200) { return Ok($response); }
         return $response->withHeader('X-Handler', $hit->action);
+    }
+
+    private static function response(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
+    {
+        if ($hit->action == 'books.shelf') { return Shelf::respond($request); }
+        if ($hit->action == 'books.preview') { return BookPreview::respond($request); }
+        return match ($hit->params['id']) {
+            Some($id) => Response::text($id),
+            None => Response::empty(200),
+        };
     }
 }
