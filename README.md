@@ -36,6 +36,21 @@ kin build bin/http.kin
 
 All three responses exit 0. Unlike a public link, a request URL cannot contain a fragment, even an empty `#`. Only POST, PUT and PATCH accept an optional text body after the URL. An empty argument still counts as a body. Invalid messages exit 1 without printing the URL or body.
 
+## Inspect an optional HTTPS client
+
+The [client example](bin/client.kin) uses a fixed `GET https://books.example/health` request with no credentials. Building it requires libcurl with HTTPS and asynchronous DNS. These commands inspect the grant and route the request locally without making a network call:
+
+```sh
+kin permissions bin/client.kin
+kin build bin/client.kin
+./build/client --allow-http=GET@https://books.example --
+# Local HTTP 200: health
+```
+
+Kin checks the grant before the script starts, even for the local preview. The grant covers GET on every path and query at that exact origin. Missing, extra, duplicate or mismatched grants exit 2. The default `routes` demo needs no network grant.
+
+Appending `send` after `--` calls `Client::send` and can generate DNS and HTTPS traffic. The `.example` host is reserved, so expect a failure rather than a live service. The call has a two-second timeout and a 4,096-byte response limit. It prints only the HTTP status on success and exits 1 on transport failure.
+
 ## Preview an overnight maintenance window
 
 The [maintenance example](bin/maintenance.kin) pauses `books.create` for 45 minutes starting at 23:30 UTC on February 29, 2024. It adds a `Duration` to the starting `Instant` to find the end, without reading a clock.

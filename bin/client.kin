@@ -1,0 +1,45 @@
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Http\Client;
+use Kin\Http\Method;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\Url;
+use Kin\IO\Stderr;
+use function App\Routing\demoRouter;
+
+#[Effects(Effect::Args, Effect::HttpSend, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+if ($args->count() > 1 || ($args->count() == 1 && ($args[0] ?? '') != 'send')) {
+    Stderr::write("Usage: client --allow-http=GET@https://books.example -- [send]\n");
+    return ExitStatus::Usage;
+}
+?Request $request = match (Url::parse('https://books.example/health')) {
+    Ok($url) => match (Request::create(Method::Get, $url)) {
+        Ok($get) => $get,
+        Err($error) => null,
+    },
+    Err($error) => null,
+};
+if ($request == null) { return ExitStatus::Failure; }
+
+if ($args->count() == 0) {
+    ?Response $local = match (demoRouter()->respond($request)) {
+        Ok($reply) => $reply,
+        Err($error) => null,
+    };
+    if ($local == null) { return ExitStatus::Failure; }
+    echo "Local HTTP {$local->status->code}: " . $local->headerValues('x-handler')->join(', ') . "\n";
+    return ExitStatus::Success;
+}
+
+?Response $remote = match (Client::send($request, method: Method::Get,
+    origin: 'https://books.example', timeoutMs: 2000, maxResponseBytes: 4096)) {
+    Ok($response) => $response,
+    Err($failure) => null,
+};
+if ($remote == null) {
+    Stderr::write("HTTPS request failed\n");
+    return ExitStatus::Failure;
+}
+echo "Remote HTTP {$remote->status->code}\n";
