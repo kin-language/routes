@@ -12,9 +12,11 @@ kin build bin/batch.kin
 printf '%s\n' '[{"path":"/books","method":"POST"},{"path":"/missing"},{"path":"/","method":"DELETE"}]' | ./build/batch --allow-stdin
 ```
 
-This prints `[200,404,405]` in input order. The `#[Pure]` routing helper validates the whole batch first. For example, `[{"path":"/"},{"path":"/books","method":"PATCH"}]` prints `Unknown method at /1/method` without any partial results.
+This writes `[200,404,405]` to stdout in input order and exits 0. A missing route or disallowed method is a valid routing result. The `#[Pure]` routing helper validates the whole batch first.
 
-`#[Effects]` declares that the command reads stdin and writes stdout. Without `--allow-stdin`, Kin exits with status 2 before reading input. The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
+`#[Effects]` declares stdin, stdout and stderr. If reading or processing the batch fails, the command writes a diagnostic to stderr, leaves stdout empty and exits 1. For example, `[{"path":"/"},{"path":"/books","method":"PATCH"}]` reports `Unknown method at /1/method` without any partial results. Without `--allow-stdin`, Kin exits 2 before reading input.
+
+The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
 ## How the demo works
 

@@ -106,7 +106,8 @@ foreach ([
     '[{"path":"/","path":"/books"}]',
     '[{]'
 ] as $json) {
-    echo routeJson($json, $router, $status) . "\n";
+    readonly (_, $message) = routeJson($json, $router, $status);
+    echo $message . "\n";
 }
 echo "\n";
 

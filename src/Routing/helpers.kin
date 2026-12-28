@@ -12,20 +12,20 @@ function demoRouter(): Router
 }
 
 #[Pure]
-function routeJson(String $json, Router $router, RoutePresenter<Int> $status): String
+function routeJson(String $json, Router $router, RoutePresenter<Int> $status): (Bool, String)
 {
     return match (Json::decode<List<Request>>($json)) {
         Ok($batch) => match (Json::encode($batch->map(fn ($request) => $status->describe($router->resolve($request))))) {
-            Ok($codes) => $codes,
-            Err($error) => 'Cannot encode status codes',
+            Ok($codes) => (true, $codes),
+            Err($error) => (false, 'Cannot encode status codes'),
         },
-        Err(JsonFailure::Syntax($offset)) => "Invalid JSON at byte {$offset}",
-        Err(JsonFailure::UnknownEnum($p)) => "Unknown method at {$p}",
-        Err(JsonFailure::WrongType($p)) => "Wrong type at {$p}",
-        Err(JsonFailure::MissingField($p)) => "Missing field at {$p}",
-        Err(JsonFailure::UnknownField($p)) => "Unknown field at {$p}",
-        Err(JsonFailure::DuplicateKey($p)) => "Duplicate key at {$p}",
-        Err($error) => 'Invalid JSON batch',
+        Err(JsonFailure::Syntax($offset)) => (false, "Invalid JSON at byte {$offset}"),
+        Err(JsonFailure::UnknownEnum($p)) => (false, "Unknown method at {$p}"),
+        Err(JsonFailure::WrongType($p)) => (false, "Wrong type at {$p}"),
+        Err(JsonFailure::MissingField($p)) => (false, "Missing field at {$p}"),
+        Err(JsonFailure::UnknownField($p)) => (false, "Unknown field at {$p}"),
+        Err(JsonFailure::DuplicateKey($p)) => (false, "Duplicate key at {$p}"),
+        Err($error) => (false, 'Invalid JSON batch'),
     };
 }
 
