@@ -70,6 +70,15 @@ kin build bin/span.kin
 
 The 12-character label encodes a version byte (`01`) followed by the eight span bytes in unpadded Base64URL. Decoding checks the length and version before slicing off the prefix and returning lowercase hex. Invalid data exits 1 with empty stdout. The label is reversible and provides no authentication.
 
+For raw span IDs, [span-pipe](bin/span-pipe.kin) uses the same codec without hex conversion or a trailing newline. `encode` reads exactly eight bytes and writes a 12-byte label. `decode` reverses the operation. This pipeline prints `00 11 22 33 44 55 fe ff`:
+
+```sh
+kin build bin/span-pipe.kin
+printf '%s' 'AQARIjNEVf7_' | ./build/span-pipe --allow-stdin-bytes --allow-stdout-bytes -- decode | od -An -tx1
+```
+
+Pipe or redirect stdout in both modes. Kin refuses binary output to a terminal and requires both binary grants, even when encoding a printable label. Use `printf` without a newline: short, oversized or malformed input exits 1 without writing a prefix.
+
 ## Measure batch processing time
 
 The [timed command](bin/timed.kin) keeps the same stdout and options as `batch`. On success it writes the UTC start time and elapsed microseconds to stderr. Only this command needs clock grants.

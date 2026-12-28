@@ -1,0 +1,33 @@
+namespace App\Routing;
+
+use Kin\Binary\Bytes;
+
+final class Span
+{
+    #[Pure]
+    public static function encode(Bytes $span): ?String
+    {
+        if ($span->byteLength() != 8) { return null; }
+        return match (Bytes::fromHex('01')) {
+            Ok($version) => match ($version->concat(other: $span)) {
+                Ok($label) => $label->toBase64Url(),
+                Err($error) => null,
+            },
+            Err($error) => null,
+        };
+    }
+
+    #[Pure]
+    public static function decode(String $text): ?Bytes
+    {
+        ?Bytes $label = match (Bytes::fromBase64Url($text)) {
+            Ok($bytes) => $bytes,
+            Err($error) => null,
+        };
+        if ($label == null || $label->byteLength() != 9 || ($label[0] ?? 0) != 1) { return null; }
+        return match ($label->sliceBytes(start: 1)) {
+            Some($span) => $span,
+            None => null,
+        };
+    }
+}
