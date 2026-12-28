@@ -69,7 +69,7 @@ The middleware adds `Cache-Control: no-store` after the handler returns. Its own
 
 Open `/shelf` on the loopback server below for three sample books. To supply your own titles, use one `book` query field per title, for example `/shelf?book=Tea%20%26%20Milk&book=Volume%20%3C2%3E`. The page keeps their order. A bare or empty `book` returns 400.
 
-The [shelf view](src/Http/Shelf.kin) passes each title to a named text slot in `Html::render`. The outer template takes an integer count and a list of typed HTML fragments, so the browser displays `Volume <2>` as text. `Response::html` sends the result as UTF-8 HTML with `nosniff`.
+The [shelf handler](src/Http/Shelf.kin) escapes each title with `Html::render`, then passes the count and typed list items to `Html::view('books.shelf', ...)`. Kin embeds [the template](resources/views/books/shelf.kin.html) in the binary, so rebuild after editing it. The listener needs no file grant. `Response::html` sends UTF-8 HTML with `nosniff`.
 
 ## Preview a book without saving it
 

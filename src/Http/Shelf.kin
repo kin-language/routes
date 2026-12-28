@@ -15,8 +15,7 @@ final class Shelf
         foreach ($titles as $title) {
             $items[] = Html::render('<li><em>{{ title }}</em></li>', title: $title)?;
         }
-        return Html::render('<h1>Reading list</h1><p>Books: <strong>{{ count }}</strong></p><ol>{{ books }}</ol>',
-            count: $titles->count(), books: $items->freeze());
+        return Html::view('books.shelf', count: $titles->count(), books: $items->freeze());
     }
 
     public static function respond(Request $request): Result<Response, HttpFailure>
