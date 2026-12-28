@@ -2,12 +2,20 @@ use App\Http\Books;
 use App\Http\BookPolicy;
 use Kin\Cli\ExitStatus;
 use Kin\Http\HttpFailure;
+use Kin\Http\Method;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\RouteMatch;
 use Kin\Http\Router;
 use Kin\Http\Server;
 use Kin\Http\ServerFailure;
+use Kin\Http\Session;
+use Kin\Http\SessionReply;
+
+#[Json] #[Record] final class ReadingProgress
+{
+    public Int $finished;
+}
 
 #[Pure]
 function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
@@ -25,15 +33,38 @@ function reply(Request $request, RouteMatch<String> $hit): Result<Response, Http
 }
 
 #[Pure]
-function dispatch(Request $request, Router<String> $router): Result<Response, HttpFailure>
+function dispatch(Request $request, Router<String> $router, Session<ReadingProgress> $session): Result<SessionReply<ReadingProgress>, HttpFailure>
 {
-    return $router->dispatch($request, reply(...), middleware: [new BookPolicy()]);
+    if ($request->url->encodedPath() != '/shelf/progress') {
+        $response = $router->dispatch($request, reply(...), middleware: [new BookPolicy(session: true)])?;
+        return Ok(SessionReply::Keep($response));
+    }
+    $progress = $session->value() ?? new ReadingProgress(0);
+    if ($request->method == Method::Get || $request->method == Method::Head) {
+        return Ok(SessionReply::Keep(Response::json($progress)?));
+    }
+    $body = $request->body;
+    if ($body != null && $body->byteLength() > 0) {
+        return Ok(SessionReply::Keep(Response::empty(400)?));
+    }
+    if ($request->method == Method::Post) {
+        $next = new ReadingProgress($progress->finished + 1);
+        return Ok(SessionReply::Save(Response::json($next)?, $next));
+    }
+    if ($request->method == Method::Put) {
+        return Ok(SessionReply::Rotate(Response::empty()?, $progress));
+    }
+    if ($request->method == Method::Delete) {
+        return Ok(SessionReply::Destroy(Response::empty()?));
+    }
+    $rejected = Response::empty(405)?;
+    return Ok(SessionReply::Keep($rejected->withHeader('Allow', 'GET, HEAD, POST, PUT, DELETE')?));
 }
 
-#[Effects(Effect::HttpsListen)]
+#[Effects(Effect::HttpsListen, Effect::Session)]
 readonly $table = Books::router(preferences: true);
 if ($table == null) { return ExitStatus::Failure; }
-return match (Server::serveHttps(dispatch(...), router: $table, listen: '127.0.0.1:18080', identity: 'routes',
+return match (Server::serveHttps(dispatch(...), router: $table, listen: '127.0.0.1:18080', identity: 'routes', session: 'routes-progress',
     maxBodyBytes: 4096, handshakeTimeoutMs: 3000, readTimeoutMs: 5000, writeTimeoutMs: 5000,
     readCookies: ['routes_list'], writeCookies: ['routes_list'])) {
     Ok($served) => ExitStatus::Success,

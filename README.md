@@ -63,7 +63,7 @@ The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). T
 | `PATCH /books/007` | `403` from [middleware](src/Http/BookPolicy.kin) before the handler runs |
 | `PATCH /books/latest` | `405`, `Allow: GET, HEAD`. Only the literal route participates in method selection. |
 
-The middleware adds `Cache-Control: no-store` after the handler returns. Its own `403` and the router’s `404` and `405` skip that step.
+Offline, the middleware adds `Cache-Control: no-store` after the handler returns. Its own `403` and the router’s `404` and `405` skip that step. On HTTPS, Kin's session listener owns this header instead.
 
 ## Render a reading list
 
@@ -106,21 +106,24 @@ chmod 600 "$tls/routes.key"
 echo "Certificate for curl: $tls/routes.pem"
 ./build/server --allow-https-listen=routes@127.0.0.1:18080 \
   --allow-tls-chain="routes=$tls/routes.pem" --allow-tls-key="routes=$tls/routes.key" \
+  --allow-session=routes-progress@127.0.0.1:18080 \
   --allow-cookie-read=routes_list@127.0.0.1:18080 \
   --allow-cookie-write=routes_list@127.0.0.1:18080
 rm -f "$tls/routes.key" "$tls/routes.pem"
 rmdir "$tls"
 ```
 
-The two cookie grants cover only `routes_list`. PUT sets a one-day preference for bullets on `/shelf` and `/shelf/new`. DELETE restores numbering. Both edits include `Secure`, `HttpOnly` and `SameSite=Lax`. GET and HEAD never change the preference. Browsers share cookies across ports on the same host, so use this only for nonsecret display choices. There are no sessions.
+Every POST, PUT, PATCH and DELETE on this listener requires exactly one `Origin: https://127.0.0.1:18080`. A missing, duplicate or mismatched origin returns 403 before dispatch. This check does not authenticate clients.
+
+The two preference grants cover only `routes_list`. PUT sets a one-day preference for bullets on `/shelf` and `/shelf/new`. DELETE restores numbering. Both edits include `Secure`, `HttpOnly` and `SameSite=Lax`. GET and HEAD never change the preference. Browsers share cookies across ports on the same host, so isolate untrusted HTTPS apps in separate browser profiles.
 
 In another terminal, enter the printed certificate path at the prompt. This trusts the certificate for these curl requests only and keeps IP verification enabled. Try both styles with a temporary cookie jar:
 
 ```sh
 printf 'Certificate path: '
 read -r cert
-routes() { curl --noproxy '*' --cacert "$cert" --http1.1 "$@"; }
 base=https://127.0.0.1:18080
+routes() { curl --noproxy '*' --cacert "$cert" --http1.1 -H "Origin: $base" "$@"; }
 jar=$(mktemp)
 routes -i -c "$jar" -X PUT "$base/shelf/bullets"
 routes -b "$jar" "$base/shelf"  # <ul>
@@ -129,7 +132,22 @@ routes -b "$jar" "$base/shelf"  # <ol>
 rm "$jar"
 ```
 
-In that same terminal, inspect the response headers and captured book ID. The server stores nothing, even on POST.
+In that same terminal, count finished books with a [typed session](bin/server.kin). The listener keeps only the count in memory. The `__Host-kin-routes-progress` cookie holds an opaque ID. Keep the jar private. Progress expires after 30 minutes idle, 12 hours total or a server restart. The progress endpoint accepts no form data.
+
+```sh
+jar=$(mktemp)
+progress() { routes -sS -b "$jar" -c "$jar" -X "$1" "$base/shelf/progress"; echo; }
+progress GET     # {"finished":0}, no session created
+progress POST    # {"finished":1}
+progress POST    # {"finished":2}
+progress PUT     # 204, replace the ID and revoke the old one
+progress GET     # {"finished":2}
+progress DELETE  # 204, revoke the ID and expire the cookie
+progress GET     # {"finished":0}
+rm "$jar"
+```
+
+Other routes leave the count alone. Inspect the response headers and captured book ID:
 
 ```sh
 routes -i "$base/books/?page=2"  # 200, X-Handler: books.index
