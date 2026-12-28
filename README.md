@@ -20,7 +20,13 @@ To hide whether a path exists when the method is disallowed, put `--hide-methods
 printf '%s\n' '[{"path":"/books","method":"POST"},{"path":"/missing"},{"path":"/","method":"DELETE"}]' | ./build/batch --allow-stdin -- --hide-methods
 ```
 
-`Args::all()` sees only the words after `--`. Omit the separator or pass it alone to keep 405 responses. Unknown or extra arguments and a missing `--allow-stdin` grant exit 2 before reading input.
+For shell pipelines, `--format=lines` writes one status per request. This prints `200` and `404` on separate lines. An empty array produces no lines.
+
+```sh
+printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/batch --allow-stdin -- --format=lines --hide-methods
+```
+
+`Options::parse` reads the words that `Args::all()` receives after `--`. The flag and format can appear in either order. `--format=json` is the default. Use `=` for the format value. Unknown or repeated options, positional arguments, invalid formats and a missing `--allow-stdin` grant exit 2 before reading input. Option indexes start at zero after the separator.
 
 `#[Effects]` declares argument access, stdin, stdout and stderr. If reading or processing the batch fails, the command writes a diagnostic to stderr, leaves stdout empty and exits 1. For example, `[{"path":"/"},{"path":"/books","method":"PATCH"}]` reports `Unknown method at /1/method` without any partial results.
 

@@ -2,22 +2,45 @@ use App\Routing\RoutePresenter;
 use App\Routing\StatusCode;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
+use Kin\Cli\OptionError;
+use Kin\Cli\OptionKind;
+use Kin\Cli\Options;
 use Kin\IO\Stderr;
 use Kin\IO\Stdin;
 use function App\Routing\demoRouter;
 use function App\Routing\routeJson;
 
+#[Pure]
+function batchOptions(List<String> $args): (?Options, String)
+{
+    $spec = ['hide-methods' => OptionKind::Flag, 'format' => OptionKind::Value];
+    return match (Options::parse($args, $spec)) {
+        Ok($parsed) => ($parsed, ''),
+        Err(OptionError::InvalidSpec) => (null, 'Invalid option specification'),
+        Err(OptionError::Unknown($i)) => (null, "Unknown option at {$i}"),
+        Err(OptionError::Duplicate($i)) => (null, "Duplicate option at {$i}"),
+        Err(OptionError::MissingValue($i)) => (null, "Expected --format=value at {$i}"),
+        Err(OptionError::UnexpectedValue($i)) => (null, "Flag cannot take a value at {$i}"),
+        Err(OptionError::UnsupportedShort($i)) => (null, "Unsupported short option at {$i}"),
+    };
+}
+
 #[Effects(Effect::Args, Effect::Stdin, Effect::Stdout, Effect::Stderr)]
-readonly $args = Args::all();
-readonly $hideMethods = ($args[0] ?? '') == '--hide-methods';
-if ($args->count() > 1 || (!$args->isEmpty() && !$hideMethods)) {
-    Stderr::write("Usage: batch --allow-stdin [-- --hide-methods]\n");
+readonly ($options, $problem) = batchOptions(Args::all());
+if ($options == null) {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Usage;
+}
+readonly $format = $options->values['format'] ?? 'json';
+if (!$options->positionals->isEmpty() || ($format != 'json' && $format != 'lines')) {
+    Stderr::write("Usage: batch --allow-stdin [-- [--hide-methods] [--format=json|lines]]\n");
     return ExitStatus::Usage;
 }
 
+readonly $hideMethods = $options->flags->contains('hide-methods');
 readonly $status = new RoutePresenter(policy: new StatusCode(hideMethods: $hideMethods));
 ($ok, $message) = match (Stdin::readText(maxBytes: 1048576)) {
-    Ok($text) => routeJson($text, demoRouter(), $status),
+    Ok($text) => routeJson($text, demoRouter(), $status, lines: $format == 'lines'),
     Err(IoFailure::TooLarge) => (false, 'Batch exceeds 1048576 bytes'),
     Err(IoFailure::InvalidUtf8) => (false, 'Batch must be UTF-8'),
     Err($error) => (false, 'Cannot read batch'),
@@ -27,5 +50,5 @@ if (!$ok) {
     Stderr::write($message . "\n");
     return ExitStatus::Failure;
 }
-echo $message . "\n";
+if (!$message->isEmpty()) { echo $message . "\n"; }
 return ExitStatus::Success;

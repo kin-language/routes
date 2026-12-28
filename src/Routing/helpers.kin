@@ -12,13 +12,10 @@ function demoRouter(): Router
 }
 
 #[Pure]
-function routeJson(String $json, Router $router, RoutePresenter<Int> $status): (Bool, String)
+function routeJson(String $json, Router $router, RoutePresenter<Int> $status, Bool $lines = false): (Bool, String)
 {
     return match (Json::decode<List<Request>>($json)) {
-        Ok($batch) => match (Json::encode($batch->map(fn ($request) => $status->describe($router->resolve($request))))) {
-            Ok($codes) => (true, $codes),
-            Err($error) => (false, 'Cannot encode status codes'),
-        },
+        Ok($batch) => formatCodes($batch->map(fn ($request) => $status->describe($router->resolve($request))), $lines),
         Err(JsonFailure::Syntax($offset)) => (false, "Invalid JSON at byte {$offset}"),
         Err(JsonFailure::UnknownEnum($p)) => (false, "Unknown method at {$p}"),
         Err(JsonFailure::WrongType($p)) => (false, "Wrong type at {$p}"),
@@ -26,6 +23,16 @@ function routeJson(String $json, Router $router, RoutePresenter<Int> $status): (
         Err(JsonFailure::UnknownField($p)) => (false, "Unknown field at {$p}"),
         Err(JsonFailure::DuplicateKey($p)) => (false, "Duplicate key at {$p}"),
         Err($error) => (false, 'Invalid JSON batch'),
+    };
+}
+
+#[Pure]
+function formatCodes(List<Int> $codes, Bool $lines): (Bool, String)
+{
+    if ($lines) { return (true, $codes->map(fn ($code) => "{$code}")->join("\n")); }
+    return match (Json::encode($codes)) {
+        Ok($json) => (true, $json),
+        Err($error) => (false, 'Cannot encode status codes'),
     };
 }
 
