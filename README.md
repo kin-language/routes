@@ -95,7 +95,23 @@ The optional [server](bin/server.kin) validates the route table once before open
 ```sh
 kin permissions bin/server.kin
 kin build bin/server.kin
-./build/server --allow-http-listen=127.0.0.1:18080
+./build/server --allow-http-listen=127.0.0.1:18080 \
+  --allow-cookie-read=routes_list@127.0.0.1:18080 \
+  --allow-cookie-write=routes_list@127.0.0.1:18080
+```
+
+The two cookie grants cover only `routes_list`. PUT sets a one-day preference for bullets on `/shelf` and `/shelf/new`. DELETE restores numbering. GET and HEAD never change the preference. Browsers share cookies across ports on the same host, so use this only for nonsecret display choices. There are no sessions.
+
+Try both styles with a temporary cookie jar:
+
+```sh
+jar=$(mktemp)
+shelf=http://127.0.0.1:18080/shelf
+curl --noproxy '*' -i -c "$jar" -X PUT "$shelf/bullets"
+curl --noproxy '*' -b "$jar" "$shelf"  # <ul>
+curl --noproxy '*' -i -b "$jar" -c "$jar" -X DELETE "$shelf/bullets"
+curl --noproxy '*' -b "$jar" "$shelf"  # <ol>
+rm "$jar"
 ```
 
 In another terminal, inspect the response headers and captured book ID. The demo stores nothing, even on POST.

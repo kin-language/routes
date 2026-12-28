@@ -20,13 +20,17 @@ final class Shelf
         return Html::view('components.book', title: $title);
     }
 
-    private static function view(List<String> $titles, ?String $entry = null, Bool $samples = false): Result<HtmlDocument, HtmlFailure>
+    private static function view(Bool $bullets, List<String> $titles, ?String $entry = null, Bool $samples = false): Result<HtmlDocument, HtmlFailure>
     {
         MutableList<Html> $items = [];
         foreach ($titles as $title) {
             $items[] = Shelf::book($title)?;
         }
-        $content = Html::view('books.shelf', count: $titles->count(), books: $items->freeze())?;
+        $books = $items->freeze();
+        $content = match ($bullets) {
+            true => Html::view('books.bullets', count: $titles->count(), books: $books)?,
+            false => Html::view('books.shelf', count: $titles->count(), books: $books)?,
+        };
         $heading = 'Reading list';
         if ($entry != null) {
             $heading = 'Build a reading list';
@@ -36,7 +40,7 @@ final class Shelf
         return Html::document(title: $heading, lang: 'en', body: $body);
     }
 
-    public static function builder(Request $request): Result<Response, HttpFailure>
+    public static function builder(Request $request, Bool $bullets): Result<Response, HttpFailure>
     {
         ?Query $fields = match ($request->formQuery()) { Ok($q) => $q, Err($error) => null };
         if ($fields == null) { return Response::empty(400); }
@@ -57,13 +61,13 @@ final class Shelf
         if ($samples) {
             foreach (Shelf::samples() as $sample) { $titles[] = $sample; }
         }
-        return match (Shelf::view($titles->freeze(), entry: $entry, samples: $samples)) {
+        return match (Shelf::view($bullets, $titles->freeze(), entry: $entry, samples: $samples)) {
             Ok($page) => Response::html($page),
             Err($failure) => Response::empty(500),
         };
     }
 
-    public static function respond(Request $request): Result<Response, HttpFailure>
+    public static function respond(Request $request, Bool $bullets): Result<Response, HttpFailure>
     {
         ?Query $query = match ($request->query()) { Ok($q) => $q, Err($error) => null };
         if ($query == null) { return Response::empty(400); }
@@ -74,7 +78,7 @@ final class Shelf
             $titles[] = $title;
         }
         $books = match ($titles->isEmpty()) { true => Shelf::samples(), false => $titles->freeze() };
-        return match (Shelf::view($books)) {
+        return match (Shelf::view($bullets, $books)) {
             Ok($page) => Response::html($page),
             Err($failure) => Response::empty(500),
         };

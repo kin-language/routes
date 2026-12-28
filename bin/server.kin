@@ -1,12 +1,40 @@
 use App\Http\Books;
+use App\Http\BookPolicy;
 use Kin\Cli\ExitStatus;
+use Kin\Http\HttpFailure;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\RouteMatch;
+use Kin\Http\Router;
 use Kin\Http\Server;
 
+#[Pure]
+function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
+{
+    if ($hit->action == 'books.bullets') {
+        $response = Response::empty()?;
+        return $response->withCookie('routes_list', 'bullets', maxAge: 86400);
+    }
+    if ($hit->action == 'books.numbered') {
+        $response = Response::empty()?;
+        return $response->withoutCookie('routes_list');
+    }
+    $style = $request->cookie('routes_list') ?? 'numbered';
+    return Books::render($request, $hit, bullets: $style == 'bullets');
+}
+
+#[Pure]
+function dispatch(Request $request, Router<String> $router): Result<Response, HttpFailure>
+{
+    return $router->dispatch($request, reply(...), middleware: [new BookPolicy()]);
+}
+
 #[Effects(Effect::HttpListen)]
-readonly $table = Books::router();
+readonly $table = Books::router(preferences: true);
 if ($table == null) { return ExitStatus::Failure; }
-return match (Server::serve(Books::dispatch(...), router: $table, listen: '127.0.0.1:18080',
-    maxBodyBytes: 4096, readTimeoutMs: 5000, writeTimeoutMs: 5000)) {
+return match (Server::serve(dispatch(...), router: $table, listen: '127.0.0.1:18080',
+    maxBodyBytes: 4096, readTimeoutMs: 5000, writeTimeoutMs: 5000,
+    loopbackReadCookies: ['routes_list'], loopbackWriteCookies: ['routes_list'])) {
     Ok($served) => ExitStatus::Success,
     Err($failure) => ExitStatus::Failure,
 };

@@ -11,7 +11,7 @@ use function App\Routing\demoPaths;
 
 final class Books
 {
-    public static function router(): ?Router<String>
+    public static function router(Bool $preferences = false): ?Router<String>
     {
         MutableList<Route<String>> $routes = [];
         foreach (demoPaths() as $path => $methods) {
@@ -28,6 +28,10 @@ final class Books
         $routes[] = new Route(Method::Post, '/preview/books', 'books.preview', name: 'books.preview');
         $routes[] = new Route(Method::Get, '/shelf', 'books.shelf', name: 'books.shelf');
         $routes[] = new Route(Method::Get, '/shelf/new', 'books.builder', name: 'books.builder');
+        if ($preferences) {
+            $routes[] = new Route(Method::Put, '/shelf/bullets', 'books.bullets');
+            $routes[] = new Route(Method::Delete, '/shelf/bullets', 'books.numbered');
+        }
         return match (Router::create($routes->freeze())) {
             Ok($router) => $router,
             Err($failure) => null,
@@ -38,25 +42,25 @@ final class Books
     {
         $router = Books::router();
         if ($router == null) { return Response::empty(500); }
-        return Books::dispatch($request, $router);
-    }
-
-    public static function dispatch(Request $request, Router<String> $router): Result<Response, HttpFailure>
-    {
         return $router->dispatch($request, Books::reply(...), middleware: [new BookPolicy()]);
     }
 
     public static function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
     {
-        $response = Books::response($request, $hit)?;
+        return Books::render($request, $hit, bullets: false);
+    }
+
+    public static function render(Request $request, RouteMatch<String> $hit, Bool $bullets): Result<Response, HttpFailure>
+    {
+        $response = Books::response($request, $hit, $bullets)?;
         if ($response->status->code != 200) { return Ok($response); }
         return $response->withHeader('X-Handler', $hit->action);
     }
 
-    private static function response(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
+    private static function response(Request $request, RouteMatch<String> $hit, Bool $bullets): Result<Response, HttpFailure>
     {
-        if ($hit->action == 'books.shelf') { return Shelf::respond($request); }
-        if ($hit->action == 'books.builder') { return Shelf::builder($request); }
+        if ($hit->action == 'books.shelf') { return Shelf::respond($request, $bullets); }
+        if ($hit->action == 'books.builder') { return Shelf::builder($request, $bullets); }
         if ($hit->action == 'books.preview') { return BookPreview::respond($request); }
         return match ($hit->params['id']) {
             Some($id) => Response::text($id),
