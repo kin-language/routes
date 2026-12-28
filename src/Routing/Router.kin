@@ -29,26 +29,35 @@ final class Router
         };
     }
 
+    private function entries(): List<Route>
+    {
+        MutableList<Route> $entries = [];
+        foreach ($this->routes as $path => $methods) {
+            foreach ($methods as $method => $handler) {
+                $entries->append(new Route($method, $path, $handler));
+            }
+        }
+        return $entries->freeze();
+    }
+
+    public function byHandler(): Result<Map<String, Route>, IndexFailure>
+    {
+        return $this->entries()->keyBy(fn ($route) => $route->handler);
+    }
+
     public function listing(Map<String, ?String> $labels = []): String
     {
         if ($this->routes->isEmpty()) { return "No routes registered.\n"; }
         $paths = $this->routes->count();
-        MutableList<String> $rows = [];
-        foreach ($this->routes as $path => $methods) {
-            foreach ($methods as $method => $handler) {
-                // Only a missing key falls back to the handler name.
-                ?String $label = $labels[$handler] ?? $handler;
-                $row = "{$method} {$path}";
-                if ($label != null) { $row = $row . " -> {$label}"; }
-                $rows->append($row);
-            }
-        }
-
         $listing = "Registered paths: {$paths}\n";
         $position = 0;
-        foreach (Page::split($rows->freeze(), perPage: 4) as $page) {
+        foreach (Page::split($this->entries(), perPage: 4) as $page) {
             $listing = $listing . "\nRoutes (page {$page->number})\n";
-            foreach ($page->items as $row) {
+            foreach ($page->items as $route) {
+                // Only a missing key falls back to the handler name.
+                ?String $label = $labels[$route->handler] ?? $route->handler;
+                $row = "{$route->method} {$route->path}";
+                if ($label != null) { $row = $row . " -> {$label}"; }
                 $position = $position + 1;
                 $listing = $listing . "{$position}. {$row}\n";
             }

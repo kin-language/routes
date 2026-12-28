@@ -1,0 +1,9 @@
+namespace App\Routing;
+
+#[Record]
+final class Route
+{
+    public String $method;
+    public String $path;
+    public String $handler;
+}

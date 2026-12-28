@@ -135,3 +135,19 @@ echo $router->listing(labels: [
     'books.create' => 'Create a book',
     'health' => null
 ]);
+
+echo "\nReverse lookup\n";
+readonly $ambiguous = new Router([
+    '/' => ['GET' => 'home'],
+    '/books' => ['GET' => 'books.index', 'POST' => 'books.create'],
+    '/library' => ['GET' => 'books.index']
+]);
+foreach ([$router, $ambiguous] as $catalog) {
+    echo match ($catalog->byHandler()) {
+        Ok($handlers) => match ($handlers['books.index']) {
+            Some($entry) => "books.index -> {$entry->method} {$entry->path}",
+            None => 'Unknown handler',
+        },
+        Err(IndexFailure::DuplicateKey($first, $duplicate)) => "Duplicate handler at indexes {$first} and {$duplicate}",
+    } . "\n";
+}
