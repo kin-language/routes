@@ -113,38 +113,45 @@ rm -f "$tls/routes.key" "$tls/routes.pem"
 rmdir "$tls"
 ```
 
-Every POST, PUT, PATCH and DELETE on this listener requires exactly one `Origin: https://127.0.0.1:18080`. A missing, duplicate or mismatched origin returns 403 before dispatch. This check does not authenticate clients.
+Every POST, PUT, PATCH and DELETE on this listener requires exactly one `Origin: https://127.0.0.1:18080` and a CSRF token, even before a session exists. Send `X-CSRF-Token: Fetch` on a GET, keep the nonce cookie and send the returned token with the write. Fetch again after the first save, rotation, logout, expiry or restart. Invalid proofs return 403 before routing. Don't automatically retry writes. These checks do not authenticate clients.
+
+The examples below fetch before every write. JSON and bodyless writes use the `X-CSRF-Token` header. For a URL-encoded POST such as `/preview/books`, send exactly one `_token` body field instead of the header. Kin removes it before dispatch. Never put tokens in a URL. The offline examples need no token.
 
 The two preference grants cover only `routes_list`. PUT sets a one-day preference for bullets on `/shelf` and `/shelf/new`. DELETE restores numbering. Both edits include `Secure`, `HttpOnly` and `SameSite=Lax`. GET and HEAD never change the preference. Browsers share cookies across ports on the same host, so isolate untrusted HTTPS apps in separate browser profiles.
 
-In another terminal, enter the printed certificate path at the prompt. This trusts the certificate for these curl requests only and keeps IP verification enabled. Try both styles with a temporary cookie jar:
+In another terminal, use curl 7.84 or newer and enter the printed certificate path at the prompt. This trusts the certificate for these requests only and keeps IP verification enabled. Use the same private cookie jar throughout:
 
 ```sh
 printf 'Certificate path: '
 read -r cert
 base=https://127.0.0.1:18080
-routes() { curl --noproxy '*' --cacert "$cert" --http1.1 -H "Origin: $base" "$@"; }
 jar=$(mktemp)
-routes -i -c "$jar" -X PUT "$base/shelf/bullets"
-routes -b "$jar" "$base/shelf"  # <ul>
-routes -i -b "$jar" -c "$jar" -X DELETE "$base/shelf/bullets"
-routes -b "$jar" "$base/shelf"  # <ol>
-rm "$jar"
+routes() {
+  curl -sS --noproxy '*' --cacert "$cert" --http1.1 -b "$jar" -c "$jar" -H "Origin: $base" "$@"
+}
+write_route() (
+  token=$(routes -f -H 'X-CSRF-Token: Fetch' -o /dev/null \
+    -w '%header{x-csrf-token}' "$base/shelf/progress") || exit 1
+  test -n "$token" || exit 1
+  printf 'X-CSRF-Token: %s\n' "$token" | routes -H @- -w '\nHTTP %{http_code}\n' "$@"
+)
+write_route -X PUT "$base/shelf/bullets"
+routes "$base/shelf"  # <ul>
+write_route -X DELETE "$base/shelf/bullets"
+routes "$base/shelf"  # <ol>
 ```
 
-In that same terminal, count finished books with a [typed session](bin/server.kin). The listener keeps only the count in memory. The `__Host-kin-routes-progress` cookie holds an opaque ID. Keep the jar private. Progress expires after 30 minutes idle, 12 hours total or a server restart. The progress endpoint accepts no form data.
+In that same terminal, count finished books with a [typed session](bin/server.kin). `dispatchSession<ReadingProgress>` runs the [progress routes](src/Http/Books.kin) through the same router and middleware as the shelf. The listener keeps only the count in memory. The `__Host-kin-routes-progress` cookie holds an opaque ID. Progress expires after 30 minutes idle, 12 hours total or a server restart. Send no body to the progress endpoint.
 
 ```sh
-jar=$(mktemp)
-progress() { routes -sS -b "$jar" -c "$jar" -X "$1" "$base/shelf/progress"; echo; }
-progress GET     # {"finished":0}, no session created
-progress POST    # {"finished":1}
-progress POST    # {"finished":2}
-progress PUT     # 204, replace the ID and revoke the old one
-progress GET     # {"finished":2}
-progress DELETE  # 204, revoke the ID and expire the cookie
-progress GET     # {"finished":0}
-rm "$jar"
+progress=$base/shelf/progress
+routes "$progress"; echo           # {"finished":0}, no session created
+write_route -X POST "$progress"    # {"finished":1}
+write_route -X POST "$progress"    # {"finished":2}
+write_route -X PUT "$progress"     # 204, replace the ID and revoke the old one
+routes "$progress"; echo           # {"finished":2}
+write_route -X DELETE "$progress"  # 204, revoke the ID and expire the cookie
+routes "$progress"; echo           # {"finished":0}
 ```
 
 Other routes leave the count alone. Inspect the response headers and captured book ID:
@@ -152,10 +159,11 @@ Other routes leave the count alone. Inspect the response headers and captured bo
 ```sh
 routes -i "$base/books/?page=2"  # 200, X-Handler: books.index
 routes -i "$base/books/007"      # 200, body: 007
-routes -i -H 'Content-Type: application/json' -d '{"title":"A Book"}' "$base/preview/books?tag=a+b&tag=tea"
-routes -i -X PATCH "$base/books/007"     # 403
-routes -i -X PATCH "$base/books/latest"  # 405, Allow: GET, HEAD
+write_route -H 'Content-Type: application/json' -d '{"title":"A Book"}' "$base/preview/books?tag=a+b&tag=tea"
+write_route -X PATCH "$base/books/007"     # 403 from middleware
+write_route -X PATCH "$base/books/latest"  # 405 from the router
 routes -i "$base/missing"          # 404
+rm "$jar"
 ```
 
 Press Ctrl-C in the first terminal to stop, then run the cleanup lines there. The listener allows three seconds for a TLS 1.3 handshake and accepts one HTTP/1.1 request per connection, one at a time. It requires the exact `Host: 127.0.0.1:18080`, caps request bodies at 4,096 bytes and gives reads and writes five seconds each. Other local processes can connect. The HTTPS grants give no outbound or general file access.
