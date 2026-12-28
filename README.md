@@ -1,6 +1,22 @@
 # Routes
 
-Start with [bin/routes.kin](bin/routes.kin). It registers five paths, runs example requests in memory and prints a paginated route listing. No web server is involved.
+Start with [bin/routes.kin](bin/routes.kin). It uses five paths from the [shared route table](src/Routing/helpers.kin), runs example requests in memory and prints a paginated route listing. No web server is involved.
+
+## Pipe your own requests
+
+The [batch command](bin/batch.kin) reads one UTF-8 JSON array from stdin, up to 1 MiB including whitespace. With Kin and the Blood SDK on your path, run:
+
+```sh
+kin permissions bin/batch.kin
+kin build bin/batch.kin
+printf '%s\n' '[{"path":"/books","method":"POST"},{"path":"/missing"},{"path":"/","method":"DELETE"}]' | ./build/batch --allow-stdin
+```
+
+This prints `[200,404,405]` in input order. The `#[Pure]` routing helper validates the whole batch first. For example, `[{"path":"/"},{"path":"/books","method":"PATCH"}]` prints `Unknown method at /1/method` without any partial results.
+
+`#[Effects]` declares that the command reads stdin and writes stdout. Without `--allow-stdin`, Kin exits with status 2 before reading input. The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
+
+## How the demo works
 
 The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Request.kin) returns an existing request unchanged when `$input is Request`. After that early return, Kin knows the input is a path string and the new request defaults to GET.
 

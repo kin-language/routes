@@ -1,5 +1,34 @@
 namespace App\Routing;
 
+function demoRouter(): Router
+{
+    return new Router([
+        '/' => ['GET' => 'home'],
+        '/books' => ['GET' => 'books.index', 'POST' => 'books.create'],
+        '/authors' => ['GET' => 'authors.index'],
+        '/search' => ['GET' => 'search'],
+        '/health' => ['GET' => 'health']
+    ]);
+}
+
+#[Pure]
+function routeJson(String $json, Router $router, RoutePresenter<Int> $status): String
+{
+    return match (Json::decode<List<Request>>($json)) {
+        Ok($batch) => match (Json::encode($batch->map(fn ($request) => $status->describe($router->resolve($request))))) {
+            Ok($codes) => $codes,
+            Err($error) => 'Cannot encode status codes',
+        },
+        Err(JsonFailure::Syntax($offset)) => "Invalid JSON at byte {$offset}",
+        Err(JsonFailure::UnknownEnum($p)) => "Unknown method at {$p}",
+        Err(JsonFailure::WrongType($p)) => "Wrong type at {$p}",
+        Err(JsonFailure::MissingField($p)) => "Missing field at {$p}",
+        Err(JsonFailure::UnknownField($p)) => "Unknown field at {$p}",
+        Err(JsonFailure::DuplicateKey($p)) => "Duplicate key at {$p}",
+        Err($error) => 'Invalid JSON batch',
+    };
+}
+
 function metrics(MatchCounts $counts): Result<String, ArithmeticFailure>
 {
     $hits = $counts->hits;

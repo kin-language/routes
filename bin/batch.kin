@@ -1,0 +1,13 @@
+use App\Routing\RoutePresenter;
+use App\Routing\StatusCode;
+use Kin\IO\Stdin;
+use function App\Routing\demoRouter;
+use function App\Routing\routeJson;
+
+#[Effects(Effect::Stdin, Effect::Stdout)]
+echo match (Stdin::readText(maxBytes: 1048576)) {
+    Ok($text) => routeJson($text, demoRouter(), new RoutePresenter(policy: new StatusCode())),
+    Err(IoFailure::TooLarge) => 'Batch exceeds 1048576 bytes',
+    Err(IoFailure::InvalidUtf8) => 'Batch must be UTF-8',
+    Err($error) => 'Cannot read batch',
+} . "\n";
