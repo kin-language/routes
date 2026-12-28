@@ -47,6 +47,17 @@ printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/bat
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
+## Label a batch for tracing
+
+The [trace command](bin/trace.kin) keeps the same stdout and options as `batch`. It writes one public label to stderr for a valid batch. Only `trace` requires `--allow-random`.
+
+```sh
+kin build bin/trace.kin
+./build/trace --allow-stdin --allow-random < examples/requests.json
+```
+
+The label contains a batch UUID (`toString()`), an eight-byte span ID (`toHex()`) and a sampling bucket from 0 through 99. For example, a log collector could keep buckets 0 through 9 for a 10% sample. These labels are public identifiers, never credentials. Invalid input produces only the error, without a label.
+
 ## Measure batch processing time
 
 The [timed command](bin/timed.kin) keeps the same stdout and options as `batch`. On success it writes the UTC start time and elapsed microseconds to stderr. Only this command needs clock grants.
