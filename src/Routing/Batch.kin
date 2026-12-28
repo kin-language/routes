@@ -31,11 +31,11 @@ final class Batch
     }
 
     #[Pure]
-    public static function report(Options $options, Result<String, IoFailure> $input): (Bool, String)
+    public static function report(Options $options, Result<String, IoFailure> $input, String $defaultFormat = 'json'): (Bool, String)
     {
         $hideMethods = $options->flags->contains('hide-methods');
         $status = new RoutePresenter(policy: new StatusCode(hideMethods: $hideMethods));
-        $lines = ($options->values['format'] ?? 'json') == 'lines';
+        $lines = ($options->values['format'] ?? $defaultFormat) == 'lines';
         return match ($input) {
             Ok($text) => routeJson($text, demoRouter(), $status, lines: $lines),
             Err(IoFailure::TooLarge) => (false, 'Batch exceeds 1048576 bytes'),

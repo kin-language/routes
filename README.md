@@ -32,6 +32,20 @@ printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/bat
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
+## Configure the default output format
+
+Use [configured](bin/configured.kin) to set a default for stdin batches with `ROUTES_FORMAT`. The regular `batch` command ignores the environment and still needs only `--allow-stdin`.
+
+```sh
+kin permissions bin/configured.kin
+kin build bin/configured.kin
+ROUTES_FORMAT=lines ./build/configured --allow-stdin --allow-env=ROUTES_FORMAT < examples/requests.json
+```
+
+This prints `200`, `404` and `405` on separate lines. Add `-- --format=json` to override the default for one run. `--hide-methods` works in either format.
+
+Grant `ROUTES_FORMAT` even when it is unset. An unset variable selects `json`. A present value must be exactly `json` or `lines` (at most five UTF-8 bytes). Empty or invalid values exit 1 before reading stdin, even with a command-line override. A missing grant exits 2. Neither diagnostic prints the value.
+
 ## Replay a saved batch
 
 The [replay command](bin/replay.kin) reads a regular file instead of stdin. The input name is `requests`. You choose the file at launch, before any application options:

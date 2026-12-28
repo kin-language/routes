@@ -1,0 +1,31 @@
+use App\Routing\Batch;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\IO\Env;
+use Kin\IO\Stderr;
+use Kin\IO\Stdin;
+
+#[Effects(Effect::Args, Effect::EnvRead, Effect::Stdin, Effect::Stdout, Effect::Stderr)]
+readonly $format = match (Env::readText('ROUTES_FORMAT', maxBytes: 5)) {
+    Ok($value) => $value ?? 'json',
+    Err($error) => '',
+};
+if ($format != 'json' && $format != 'lines') {
+    Stderr::write("Invalid ROUTES_FORMAT: expected json or lines\n");
+    return ExitStatus::Failure;
+}
+
+readonly $launch = 'configured --allow-stdin --allow-env=ROUTES_FORMAT';
+readonly ($options, $problem) = Batch::options(Args::all(), launch: $launch);
+if ($options == null) {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Usage;
+}
+
+readonly ($ok, $message) = Batch::report($options, Stdin::readText(maxBytes: 1048576), defaultFormat: $format);
+if (!$ok) {
+    Stderr::write($message . "\n");
+    return ExitStatus::Failure;
+}
+if (!$message->isEmpty()) { echo $message . "\n"; }
+return ExitStatus::Success;
