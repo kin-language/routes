@@ -88,44 +88,59 @@ Both return 200. On the listener, both produce `{"title":"A Book","tags":["a+b",
 
 Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON must match the [title-only record](src/Http/BookInput.kin). A body without a supported content type returns 415. Kin accepts an optional UTF-8 charset but rejects `+json` subtypes and extra parameters. The listener rejects bodies over 4,096 bytes with 413 before dispatch.
 
-## Try the same routes over loopback
+## Try the same routes over loopback HTTPS
 
 The optional [server](bin/server.kin) validates the route table once before opening the socket. An invalid table exits 1 without binding. Each request reuses the immutable table and gets a fresh `BookPolicy`. Only this command listens for connections. With Blood 0.0.26, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
+
+**Development only.** Blood 0.0.26's TLS implementation is pre-alpha and unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
 
 ```sh
 kin permissions bin/server.kin
 kin build bin/server.kin
-./build/server --allow-http-listen=127.0.0.1:18080 \
+tls=$(mktemp -d /dev/shm/routes.XXXXXXXX)
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+  -nodes -x509 -days 1 -subj /CN=routes -addext 'subjectAltName=IP:127.0.0.1' \
+  -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
+  -keyout "$tls/routes.key" -out "$tls/routes.pem"
+chmod 600 "$tls/routes.key"
+echo "Certificate for curl: $tls/routes.pem"
+./build/server --allow-https-listen=routes@127.0.0.1:18080 \
+  --allow-tls-chain="routes=$tls/routes.pem" --allow-tls-key="routes=$tls/routes.key" \
   --allow-cookie-read=routes_list@127.0.0.1:18080 \
   --allow-cookie-write=routes_list@127.0.0.1:18080
+rm -f "$tls/routes.key" "$tls/routes.pem"
+rmdir "$tls"
 ```
 
-The two cookie grants cover only `routes_list`. PUT sets a one-day preference for bullets on `/shelf` and `/shelf/new`. DELETE restores numbering. GET and HEAD never change the preference. Browsers share cookies across ports on the same host, so use this only for nonsecret display choices. There are no sessions.
+The two cookie grants cover only `routes_list`. PUT sets a one-day preference for bullets on `/shelf` and `/shelf/new`. DELETE restores numbering. Both edits include `Secure`, `HttpOnly` and `SameSite=Lax`. GET and HEAD never change the preference. Browsers share cookies across ports on the same host, so use this only for nonsecret display choices. There are no sessions.
 
-Try both styles with a temporary cookie jar:
+In another terminal, enter the printed certificate path at the prompt. This trusts the certificate for these curl requests only and keeps IP verification enabled. Try both styles with a temporary cookie jar:
 
 ```sh
+printf 'Certificate path: '
+read -r cert
+routes() { curl --noproxy '*' --cacert "$cert" --http1.1 "$@"; }
+base=https://127.0.0.1:18080
 jar=$(mktemp)
-shelf=http://127.0.0.1:18080/shelf
-curl --noproxy '*' -i -c "$jar" -X PUT "$shelf/bullets"
-curl --noproxy '*' -b "$jar" "$shelf"  # <ul>
-curl --noproxy '*' -i -b "$jar" -c "$jar" -X DELETE "$shelf/bullets"
-curl --noproxy '*' -b "$jar" "$shelf"  # <ol>
+routes -i -c "$jar" -X PUT "$base/shelf/bullets"
+routes -b "$jar" "$base/shelf"  # <ul>
+routes -i -b "$jar" -c "$jar" -X DELETE "$base/shelf/bullets"
+routes -b "$jar" "$base/shelf"  # <ol>
 rm "$jar"
 ```
 
-In another terminal, inspect the response headers and captured book ID. The demo stores nothing, even on POST.
+In that same terminal, inspect the response headers and captured book ID. The server stores nothing, even on POST.
 
 ```sh
-curl --noproxy '*' -i 'http://127.0.0.1:18080/books/?page=2'  # 200, X-Handler: books.index
-curl --noproxy '*' -i http://127.0.0.1:18080/books/007        # 200, body: 007
-curl --noproxy '*' -i -H 'Content-Type: application/json' -d '{"title":"A Book"}' 'http://127.0.0.1:18080/preview/books?tag=a+b&tag=tea'
-curl --noproxy '*' -i -X PATCH http://127.0.0.1:18080/books/007     # 403
-curl --noproxy '*' -i -X PATCH http://127.0.0.1:18080/books/latest  # 405, Allow: GET, HEAD
-curl --noproxy '*' -i http://127.0.0.1:18080/missing          # 404
+routes -i "$base/books/?page=2"  # 200, X-Handler: books.index
+routes -i "$base/books/007"      # 200, body: 007
+routes -i -H 'Content-Type: application/json' -d '{"title":"A Book"}' "$base/preview/books?tag=a+b&tag=tea"
+routes -i -X PATCH "$base/books/007"     # 403
+routes -i -X PATCH "$base/books/latest"  # 405, Allow: GET, HEAD
+routes -i "$base/missing"          # 404
 ```
 
-Press Ctrl-C to stop. This development listener accepts one HTTP/1.1 request per connection, one at a time. It requires the exact `Host: 127.0.0.1:18080`, caps request bodies at 4,096 bytes and gives reads and writes five seconds each. Other local processes can connect. The listen grant gives no outbound access.
+Press Ctrl-C in the first terminal to stop, then run the cleanup lines there. The listener allows three seconds for a TLS 1.3 handshake and accepts one HTTP/1.1 request per connection, one at a time. It requires the exact `Host: 127.0.0.1:18080`, caps request bodies at 4,096 bytes and gives reads and writes five seconds each. Other local processes can connect. The HTTPS grants give no outbound or general file access.
 
 ## Inspect an optional HTTPS client
 

@@ -7,6 +7,7 @@ use Kin\Http\Response;
 use Kin\Http\RouteMatch;
 use Kin\Http\Router;
 use Kin\Http\Server;
+use Kin\Http\ServerFailure;
 
 #[Pure]
 function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
@@ -29,12 +30,13 @@ function dispatch(Request $request, Router<String> $router): Result<Response, Ht
     return $router->dispatch($request, reply(...), middleware: [new BookPolicy()]);
 }
 
-#[Effects(Effect::HttpListen)]
+#[Effects(Effect::HttpsListen)]
 readonly $table = Books::router(preferences: true);
 if ($table == null) { return ExitStatus::Failure; }
-return match (Server::serve(dispatch(...), router: $table, listen: '127.0.0.1:18080',
-    maxBodyBytes: 4096, readTimeoutMs: 5000, writeTimeoutMs: 5000,
-    loopbackReadCookies: ['routes_list'], loopbackWriteCookies: ['routes_list'])) {
+return match (Server::serveHttps(dispatch(...), router: $table, listen: '127.0.0.1:18080', identity: 'routes',
+    maxBodyBytes: 4096, handshakeTimeoutMs: 3000, readTimeoutMs: 5000, writeTimeoutMs: 5000,
+    readCookies: ['routes_list'], writeCookies: ['routes_list'])) {
     Ok($served) => ExitStatus::Success,
+    Err(ServerFailure::InvalidIdentity) => ExitStatus::Usage,
     Err($failure) => ExitStatus::Failure,
 };
