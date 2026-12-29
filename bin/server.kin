@@ -6,6 +6,7 @@ use Kin\Html\Html;
 use Kin\Html\HtmlDocument;
 use Kin\Html\HtmlFailure;
 use Kin\Http\HttpFailure;
+use Kin\Http\LocalUrl;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\RouteMatch;
@@ -42,10 +43,10 @@ function dispatch(Request $request, Router<String> $router, Session<ReadingProgr
         fn ($req, $hit) => respond($req, $hit, $session), middleware: [new BookPolicy(session: true)]);
 }
 
-function page(Request $request, Session<ReadingProgress> $session, Int $finished, String $json): Result<HtmlDocument, HtmlFailure>
+function page(Request $request, Session<ReadingProgress> $session, Int $finished, String $json, LocalUrl $api): Result<HtmlDocument, HtmlFailure>
 {
     $action = FormAction::sameOrigin($request, $request->url->withoutQuery())?;
-    $content = Html::view('books.progress', finished: $finished, action: $action, csrf: $session->csrf(), json: $json)?;
+    $content = Html::view('books.progress', finished: $finished, action: $action, csrf: $session->csrf(), json: $json, api: $api)?;
     $body = Html::view('layouts.app', title: 'Reading progress', content: $content)?;
     return Html::document('Reading progress', 'en', $body);
 }
@@ -55,8 +56,9 @@ function respond(Request $request, RouteMatch<String> $hit, Session<ReadingProgr
     $progress = $session->value() ?? new ReadingProgress(0);
     if ($hit->action == 'progress.edit') {
         ?String $json = match (Json::encode($progress)) { Ok($text) => $text, Err($error) => null };
-        if ($json == null) { return Ok(SessionReply::Keep(Response::empty(500)?)); }
-        return match (page($request, $session, $progress->finished, $json)) {
+        ?LocalUrl $api = match (LocalUrl::parse('/shelf/progress')) { Ok($url) => $url, Err($error) => null };
+        if ($json == null || $api == null) { return Ok(SessionReply::Keep(Response::empty(500)?)); }
+        return match (page($request, $session, $progress->finished, $json, $api)) {
             Ok($doc) => Ok(SessionReply::Keep(Response::html($doc)?)),
             Err($error) => Ok(SessionReply::Keep(Response::empty(500)?)),
         };
