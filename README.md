@@ -173,9 +173,11 @@ Each request sees committed data without restarting. A busy reader returns 503. 
 
 ## Feature one book over loopback HTTPS
 
-The [editor](bin/feature-server.kin) features one book and records its title in `feature_history` in the same write-only transaction. Only `POST /featured` (`books.feature`) gets the writer through `dispatchWrite`. Both HTTP grants must name that exact route: the first allows a write attempt and the second allows a transaction.
+The [editor](bin/feature-server.kin) features one book, records its title in `feature_history` and checks the pending change before committing. Only `POST /featured` (`books.feature`) gets the writer through `dispatchWrite`. All three HTTP database grants must name that exact route. They authorize a write attempt, a transaction and a read on the writer’s connection. `Effect::HttpSqliteTransactionRead` requires its own grant even if the app already has CLI or independent HTTP read access.
 
-The conditional `UPDATE` must match exactly one unfeatured book. Zero or two matches return 409 and leave the shelf unchanged. If the history `INSERT` fails, the update rolls back too. The two statements share `maxChanges: 2`, including cascades. Exceeding that limit returns 500. A busy database returns 503. Check stored state before retrying a 500 because a commit outcome can be unknown.
+The conditional `UPDATE` must match exactly one unfeatured book. Zero or two matches return 409 and leave the shelf unchanged. After the history `INSERT`, `$tx->one<BookState>` looks up the title and checks its `featured` flag. If another book with that title was already featured, the read finds two rows. The editor returns 500 and rolls back both the update and the history entry.
+
+The two writes share `maxChanges: 2`, including cascades. Exceeding that limit returns 500. A busy database returns 503. Check stored state before retrying a 500 because a commit outcome can be unknown.
 
 **Use disposable data only.** The exact `Origin` header is required, but any local client can supply it. This demo has no authentication. Use the [Blood package setup and TLS precautions below](#try-the-same-routes-over-loopback-https). On Linux, start a fresh editor with its own WAL database and one-day identity:
 
@@ -197,7 +199,8 @@ kin build bin/feature-server.kin
     --allow-tls-chain="routes=$editor/routes.pem" --allow-tls-key="routes=$editor/routes.key" \
     --allow-sqlite-write="editor=$editor/books.db" \
     '--allow-http-sqlite-write=editor@https://127.0.0.1:18082#POST:books.feature' \
-    '--allow-http-sqlite-write-scope=editor@https://127.0.0.1:18082#POST:books.feature'
+    '--allow-http-sqlite-write-scope=editor@https://127.0.0.1:18082#POST:books.feature' \
+    '--allow-http-sqlite-transaction-read=editor@https://127.0.0.1:18082#POST:books.feature'
 )
 ```
 
