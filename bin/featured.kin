@@ -1,0 +1,28 @@
+use Kin\Cli\ExitStatus;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteLiveFailure;
+use Kin\IO\Stderr;
+
+#[Row] #[Record] final class ShelfEntry
+{
+    public Int $position;
+    public String $title;
+}
+
+#[Effects(Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+(?List<ShelfEntry>, String) $result = match (Sqlite::liveAll<ShelfEntry>('catalog',
+    'SELECT position, title FROM books WHERE featured = ? ORDER BY position',
+    [true], maxRows: 100)) {
+    Ok($rows) => ($rows, ''),
+    Err(SqliteLiveFailure::Busy) => (null, 'Catalog is busy'),
+    Err(SqliteLiveFailure::Read($error)) => (null, 'Cannot read the featured shelf'),
+};
+readonly ($books, $problem) = $result;
+if ($books == null) {
+    Stderr::write("{$problem}\n");
+    return ExitStatus::Failure;
+}
+if ($books->isEmpty()) { echo "No featured books\n"; }
+foreach ($books as $book) {
+    echo "{$book->position}. {$book->title}\n";
+}

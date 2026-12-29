@@ -90,6 +90,10 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON
 
 ## Edit the featured shelf offline
 
+The [featured command](bin/featured.kin) uses `Sqlite::liveAll<ShelfEntry>` to list up to 100 committed books in shelf order. It prints their stored positions. Each run sees a fresh snapshot, so the example below shows `1. Pride & Prejudice` before the swap and `2. The Secret Garden` afterward. An empty shelf prints `No featured books`.
+
+Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change rows, but SQLite may need write access for locking and shared memory. Use the HTTPS server’s standalone snapshot when the files must be read-only.
+
 The [swap-feature command](bin/swap-feature.kin) takes a featured title and its replacement. Both updates share one `Sqlite::transaction` with `maxChanges: 2`, including cascades. Each must match exactly one book. If the replacement is missing or already featured, the first book stays featured. Only the outer `Ok` confirms the swap.
 
 Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now featured and `$tx->all<FeaturedBook>` reads the updated shelf in position order. An ambiguous replacement or more than 100 featured rows rolls back both changes. `--allow-sqlite-transaction-read=editor` authorizes these reads on the writer’s connection. It takes no path, and a snapshot grant cannot replace it.
@@ -99,6 +103,8 @@ The example swaps *Pride & Prejudice* for *The Secret Garden* and prints `Books 
 On Linux with Blood 0.0.26, run `blood pkg add bsqlite --caps Clock,Fs,Stdio --dry-run` from the Kin compiler checkout first. Back in Routes, create a disposable SQLite database in write-ahead logging (WAL) mode. Keep this private directory separate from the HTTPS server’s read-only snapshot.
 
 ```sh
+kin permissions bin/featured.kin
+kin build bin/featured.kin
 kin permissions bin/swap-feature.kin
 kin build bin/swap-feature.kin
 kin permissions bin/feature.kin
@@ -117,9 +123,12 @@ db.executescript('''
 ''')
 db.close()
 PY
+  live="--allow-sqlite-live-read=catalog=$editor/books.db"
   grant="--allow-sqlite-write=editor=$editor/books.db"
+  ./build/featured "$live"
   ./build/swap-feature "$grant" --allow-sqlite-transaction-read=editor \
     -- 'Pride & Prejudice' 'The Secret Garden'
+  ./build/featured "$live"
   ./build/feature "$grant" -- 'Pride & Prejudice'
   ./build/feature "$grant" -- 'Pride & Prejudice'
 )
