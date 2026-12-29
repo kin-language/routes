@@ -1,5 +1,6 @@
 use App\Http\BookPolicy;
 use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
 use Kin\Database\ReadTransactionFailure;
 use Kin\Database\RequestReadFailure;
 use Kin\Database\SqliteReader;
@@ -32,7 +33,7 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
     if ($hit->action == Action::Health) { return Response::empty(); }
     if ($hit->action == Action::Shelf) {
         return match ($db->liveAll<FeaturedBook>(
-            'SELECT position, title FROM books WHERE featured = ? ORDER BY position', [true], maxRows: 100)) {
+            Query::table('books')->where('featured', 1)->orderBy('position'), maxRows: 100)) {
             Ok($books) => Response::json($books),
             Err(RequestReadFailure::Busy) => Response::empty(503),
             Err($error) => Response::empty(500),
@@ -42,12 +43,12 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
     if ($hit->action == Action::Report) {
         $report = $db->readTransaction<BookReport, String>(fn ($tx) {
             $row = $tx->one<FeaturedBook>(
-                'SELECT position, title FROM books WHERE title = ? AND featured = ?', [$title, true])?;
+                Query::table('books')->where('title', $title)->where('featured', 1))?;
             ?FeaturedBook $book = match ($row) { Some($item) => $item, None => null };
             if ($book == null) { return Err(ReadTransactionFailure::Aborted('missing')); }
             $others = $tx->all<FeaturedBook>(
-                'SELECT position, title FROM books WHERE featured = ? AND position <> ? ORDER BY position',
-                [true, $book->position], maxRows: 99)?;
+                Query::table('books')->where('featured', 1)
+                    ->where('position', '<>', $book->position)->orderBy('position'), maxRows: 99)?;
             return Ok(new BookReport($book, $others));
         });
         return match ($report) {
@@ -58,7 +59,7 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
         };
     }
     return match ($db->liveOne<FeaturedBook>(
-        'SELECT position, title FROM books WHERE title = ? AND featured = ?', [$title, true])) {
+        Query::table('books')->where('title', $title)->where('featured', 1))) {
         Ok($row) => match ($row) {
             Some($book) => Response::json($book),
             None => Response::empty(404),

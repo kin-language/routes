@@ -1,5 +1,6 @@
 use App\Http\BookInput;
 use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
 use Kin\Database\RequestTransactionFailure;
 use Kin\Database\SqliteWriteFailure;
 use Kin\Database\SqliteWriteRoute;
@@ -15,7 +16,7 @@ use Kin\Http\Server;
 
 #[Row] #[Record] final class BookState
 {
-    public Bool $featured;
+    public Int $featured;
 }
 
 enum FeatureFailure { case NotAvailable; case NotRecorded; }
@@ -38,8 +39,8 @@ function feature(Request $request, RouteMatch<Bool> $hit, SqliteWriter $db): Res
         if ($changed != 1) { return Err(RequestTransactionFailure::Aborted(FeatureFailure::NotAvailable)); }
         $recorded = $tx->execute('INSERT INTO feature_history (title) VALUES (?)', [$title])?;
         if ($recorded != 1) { return Err(RequestTransactionFailure::Aborted(FeatureFailure::NotRecorded)); }
-        $state = $tx->one<BookState>('SELECT featured FROM books WHERE title = ?', [$title])?;
-        if (match ($state) { Some($row) => !$row->featured, None => true }) {
+        $state = $tx->one<BookState>(Query::table('books')->where('title', $title))?;
+        if (match ($state) { Some($row) => $row->featured != 1, None => true }) {
             return Err(RequestTransactionFailure::Aborted(FeatureFailure::NotAvailable));
         }
         return Ok($recorded);
@@ -75,7 +76,7 @@ function handle(Request $request, Router<Bool> $router, SqliteWriteRoute $route)
 return match (Router::create([new Route(Method::Post, '/featured', true, name: 'books.feature')])) {
     Err($error) => ExitStatus::Failure,
     Ok($router) => match (Server::serveHttps(handle(...), router: $router,
-        writer: 'editor', writeRoute: 'books.feature', listen: '127.0.0.1:18082', identity: 'routes',
+        writer: 'catalog', writeRoute: 'books.feature', listen: '127.0.0.1:18082', identity: 'routes',
         maxConnections: 4, maxHandlers: 2, maxRequestsPerConnection: 10, idleTimeoutMs: 3000,
         maxBodyBytes: 4096, handshakeTimeoutMs: 3000, readTimeoutMs: 5000, writeTimeoutMs: 5000,
         drainTimeoutMs: 2000)) {

@@ -160,7 +160,7 @@ If a statement fails, Kin rolls back the transaction even if the closure handles
 
 ## Serve the live catalog over loopback HTTP
 
-The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](#create-a-disposable-wal-catalog) on each matching book request. It returns only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
+The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](#create-a-disposable-wal-catalog) on each matching book request. Kin checks the `Query::table` reads against the `catalog` migrations at build time. `liveOne` and `liveAll` return only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
 
 `GET /report/{title}` returns the selected featured book as `book` and the remaining featured books in shelf order as `others`. Both queries run inside one `$db->readTransaction`, so a concurrent swap cannot mix two revisions. Missing and unfeatured titles return 404.
 
@@ -199,7 +199,9 @@ Each request sees committed data without restarting. A busy reader returns 503. 
 
 The [editor](bin/feature-server.kin) features one book, records its title in `feature_history` and checks the pending change before committing. Only `POST /featured` (`books.feature`) gets the writer through `dispatchWrite`. All three HTTP database grants must name that exact route. They authorize a write attempt, a transaction and a read on the writer’s connection. `Effect::HttpSqliteTransactionRead` requires its own grant even if the app already has CLI or independent HTTP read access.
 
-The conditional `UPDATE` must match exactly one unfeatured book. Zero or two matches return 409 and leave the shelf unchanged. After the history `INSERT`, `$tx->one<BookState>` looks up the title and checks its `featured` flag. If another book with that title was already featured, the read finds two rows. The editor returns 500 and rolls back both the update and the history entry.
+Use `catalog` for the writer and all four database grants. Kin checks the transaction’s `Query::table` read against `database/migrations/catalog`. The `UPDATE` and `INSERT` still use literal SQL.
+
+The conditional `UPDATE` must match exactly one unfeatured book. Zero or two matches return 409 and leave the shelf unchanged. After the history `INSERT`, `$tx->one<BookState>` looks up the title and checks that `featured` is `1`. If another book with that title was already featured, the read finds two rows. The editor returns 500 and rolls back both the update and the history entry.
 
 The two writes share `maxChanges: 2`, including cascades. Exceeding that limit returns 500. A busy database returns 503. Check stored state before retrying a 500 because a commit outcome can be unknown.
 
@@ -221,10 +223,10 @@ kin build bin/feature-server.kin
   echo "Certificate for curl: $editor/routes.pem"
   ./build/feature-server --allow-https-listen=routes@127.0.0.1:18082 \
     --allow-tls-chain="routes=$editor/routes.pem" --allow-tls-key="routes=$editor/routes.key" \
-    --allow-sqlite-write="editor=$editor/books.db" \
-    '--allow-http-sqlite-write=editor@https://127.0.0.1:18082#POST:books.feature' \
-    '--allow-http-sqlite-write-scope=editor@https://127.0.0.1:18082#POST:books.feature' \
-    '--allow-http-sqlite-transaction-read=editor@https://127.0.0.1:18082#POST:books.feature'
+    --allow-sqlite-write="catalog=$editor/books.db" \
+    '--allow-http-sqlite-write=catalog@https://127.0.0.1:18082#POST:books.feature' \
+    '--allow-http-sqlite-write-scope=catalog@https://127.0.0.1:18082#POST:books.feature' \
+    '--allow-http-sqlite-transaction-read=catalog@https://127.0.0.1:18082#POST:books.feature'
 )
 ```
 
