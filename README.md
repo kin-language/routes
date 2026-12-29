@@ -174,7 +174,9 @@ routes -i "$base/missing"          # 404
 rm "$jar"
 ```
 
-Press Ctrl-C in the first terminal to stop, then run the cleanup lines there. The listener allows three seconds for a TLS 1.3 handshake. Each connection can serve up to 50 successive HTTP/1.1 requests and closes after 1.5 seconds idle. Kin checks cookies and sessions afresh on every request.
+Press Ctrl-C in the first terminal to stop, then run the cleanup lines there. On Ctrl-C or SIGTERM, the listener stops accepting connections and closes idle connections, unfinished handshakes and incomplete uploads. With `drainTimeoutMs: 5000`, active handlers, replies and TLS shutdown share five seconds. If time runs out, Kin closes the remaining sockets and waits for workers before the demo exits with status 1.
+
+The listener allows three seconds for a TLS 1.3 handshake. Each connection can serve up to 50 successive HTTP/1.1 requests and closes after 1.5 seconds idle. Kin checks cookies and sessions afresh on every request.
 
 The listener requires the exact `Host: 127.0.0.1:18080`, caps request bodies at 4,096 bytes and gives reads and writes five seconds each. Other local processes can connect. The HTTPS grants give no outbound or general file access.
 
