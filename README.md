@@ -112,6 +112,8 @@ The examples below call [new-catalog.py](examples/new-catalog.py) to create an e
 
 The [featured command](bin/featured.kin) uses `Sqlite::liveAll<ShelfEntry>` to list up to 100 committed books in shelf order. It prints their stored positions. Each run sees a fresh snapshot, so the example below shows `1. Pride & Prejudice` before the swap and `2. The Secret Garden` afterward. An empty shelf prints `No featured books`.
 
+The command and the [HTTPS startup snapshot](bin/server.kin) use `Query::table('books')->where('featured', 1)->orderBy('position')`. Kin checks the filter, sort key and row fields against the [catalog migrations](database/migrations/catalog) at compile time. The filter uses `1` because `featured` is an integer. `ShelfEntry` selects position and title, while `CatalogBook` selects only the title. Keep the migration files available when building either program.
+
 Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change rows, but SQLite may need write access for locking and shared memory. Use the HTTPS server’s standalone snapshot when the files must be read-only.
 
 The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It runs two queries in one `Sqlite::readTransaction`: one for featured books and one for books available to feature. Both see the same committed shelf, even if another process swaps books between queries. If either section exceeds 100 books, the command exits 1 without printing a partial report.
@@ -236,7 +238,7 @@ python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SEL
 
 ## Try the same routes over loopback HTTPS
 
-The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate.
+The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate. Kin checks the query against the migrations at build time, so the snapshot must supply the matching `books` columns at runtime. It needs no migration ledger.
 
 With Blood 0.0.26, run `blood pkg add http --dry-run` and `blood pkg add bsqlite --dry-run --caps Clock,Fs,Stdio` from the Kin compiler checkout, where `package.blood` lives. The HTTP dry run may report that adding the dependency requires approval. It still populates the cache for Kin’s frozen build. Return to Routes for the commands below.
 
@@ -259,7 +261,7 @@ python3 - "$tls/books.db" <<'PY'
 import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
 db.executescript('''
-    CREATE TABLE books (position INTEGER UNIQUE, title TEXT NOT NULL, featured INTEGER NOT NULL);
+    CREATE TABLE books (position INTEGER PRIMARY KEY, title TEXT NOT NULL, featured INTEGER NOT NULL);
     INSERT INTO books VALUES
         (2, 'The Left Hand of Darkness', 1),
         (1, 'Pride & Prejudice', 1),

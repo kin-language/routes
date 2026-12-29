@@ -2,6 +2,7 @@ use App\Http\Books;
 use App\Http\BookPolicy;
 use App\Http\Shelf;
 use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
 use Kin\Database\Sqlite;
 use Kin\Html\FormAction;
 use Kin\Html\Html;
@@ -104,7 +105,7 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
 readonly $table = Books::router(session: true);
 if ($table == null) { return ExitStatus::Failure; }
 ?List<String> $catalog = match (Sqlite::all<CatalogBook>('catalog',
-    'SELECT title FROM books WHERE featured = ? ORDER BY position', [true], maxRows: 100)) {
+    Query::table('books')->where('featured', 1)->orderBy('position'), maxRows: 100)) {
     Ok($rows) => $rows->map(fn ($book) => $book->title),
     Err($error) => null,
 };
