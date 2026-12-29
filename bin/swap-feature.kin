@@ -1,0 +1,50 @@
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteWriteFailure;
+use Kin\Database\TransactionFailure;
+use Kin\IO\Stderr;
+
+enum SwapFailure { case NotFeatured; case NotAvailable; }
+
+#[Effects(Effect::Args, Effect::SqliteWrite, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $outgoing = $args[0] ?? '';
+readonly $incoming = $args[1] ?? '';
+if ($args->count() != 2 || $outgoing == '' || $incoming == '' || $outgoing == $incoming) {
+    Stderr::write("Usage: swap-feature --allow-sqlite-write=editor=PATH -- FEATURED_TITLE NEW_TITLE\n");
+    return ExitStatus::Usage;
+}
+
+$result = Sqlite::transaction<Int, SwapFailure>('editor', fn ($tx) {
+    $removed = $tx->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
+        [false, $outgoing, true])?;
+    if ($removed != 1) { return Err(TransactionFailure::Aborted(SwapFailure::NotFeatured)); }
+    $added = $tx->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
+        [true, $incoming, false])?;
+    if ($added != 1) { return Err(TransactionFailure::Aborted(SwapFailure::NotAvailable)); }
+    return Ok($removed + $added);
+}, maxChanges: 2);
+
+readonly ($ok, $message) = match ($result) {
+    Ok($count) => (true, "Books updated: {$count}\n"),
+    Err(TransactionFailure::Aborted($reason)) => match ($reason) {
+        SwapFailure::NotFeatured => (false, "Expected one featured book with the first title\n"),
+        SwapFailure::NotAvailable => (false, "Expected one unfeatured book with the second title\n"),
+    },
+    Err(TransactionFailure::Database($error)) => match ($error) {
+        SqliteWriteFailure::CommitUnknown => (false, "Check the catalog before retrying; commit outcome unknown\n"),
+        SqliteWriteFailure::TooManyChanges => (false, "Swap exceeds two changes; rolled back\n"),
+        SqliteWriteFailure::Constraint => (false, "Catalog constraint rejected the swap\n"),
+        SqliteWriteFailure::Busy => (false, "Catalog is busy\n"),
+        SqliteWriteFailure::TooLarge => (false, "Titles exceed the binding limit\n"),
+        SqliteWriteFailure::Query => (false, "Cannot run the catalog update\n"),
+        SqliteWriteFailure::Io => (false, "Catalog storage unavailable\n"),
+    },
+    Err(TransactionFailure::TooManyStatements) => (false, "Too many statements\n"),
+};
+if (!$ok) {
+    Stderr::write($message);
+    return ExitStatus::Failure;
+}
+echo $message;

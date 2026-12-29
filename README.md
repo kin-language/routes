@@ -88,13 +88,17 @@ Both return 200. On the listener, both produce `{"title":"A Book","tags":["a+b",
 
 Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON must match the [title-only record](src/Http/BookInput.kin). A body without a supported content type returns 415. Kin accepts an optional UTF-8 charset but rejects `+json` subtypes and extra parameters. The listener rejects bodies over 4,096 bytes with 413 before dispatch.
 
-## Feature one book offline
+## Edit the featured shelf offline
 
-The [feature command](bin/feature.kin) binds the title in a single `UPDATE` with `maxChanges: 1`. It only matches books that are not yet featured. The first run below prints `Books newly featured: 1`. A repeat or an unknown title prints `Books newly featured: 0`.
+The [swap-feature command](bin/swap-feature.kin) takes a featured title and its replacement. Both updates share one `Sqlite::transaction` with `maxChanges: 2`, including cascades. Each must match exactly one book. If the replacement is missing or already featured, the first book stays featured. Only the outer `Ok` confirms the swap.
+
+The example swaps *Pride & Prejudice* for *The Secret Garden* and prints `Books updated: 2`. Then the [feature command](bin/feature.kin) adds *Pride & Prejudice* back with a single `UPDATE` and `maxChanges: 1`. It prints `Books newly featured: 1`, then `Books newly featured: 0` on repeat.
 
 On Linux with Blood 0.0.26, run `blood pkg add bsqlite --caps Clock,Fs,Stdio --dry-run` from the Kin compiler checkout first. Back in Routes, create a disposable SQLite database in write-ahead logging (WAL) mode. Keep this private directory separate from the HTTPS server’s read-only snapshot.
 
 ```sh
+kin permissions bin/swap-feature.kin
+kin build bin/swap-feature.kin
 kin permissions bin/feature.kin
 kin build bin/feature.kin
 (
@@ -111,12 +115,14 @@ db.executescript('''
 ''')
 db.close()
 PY
-  ./build/feature --allow-sqlite-write="editor=$editor/books.db" -- 'The Secret Garden'
-  ./build/feature --allow-sqlite-write="editor=$editor/books.db" -- 'The Secret Garden'
+  grant="--allow-sqlite-write=editor=$editor/books.db"
+  ./build/swap-feature "$grant" -- 'Pride & Prejudice' 'The Secret Garden'
+  ./build/feature "$grant" -- 'Pride & Prejudice'
+  ./build/feature "$grant" -- 'Pride & Prejudice'
 )
 ```
 
-If two unfeatured books match, or a foreign key cascade would change another row, Kin rolls back the whole update. The command exits 1 and never retries automatically. If it reports an unknown commit outcome, check the stored state before retrying.
+If a statement fails, Kin rolls back the transaction even if the closure handles the error and returns `Ok`. Neither command retries automatically. If either reports an unknown commit outcome, check the stored state before retrying.
 
 ## Try the same routes over loopback HTTPS
 
