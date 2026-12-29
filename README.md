@@ -94,6 +94,8 @@ The optional [server](bin/server.kin) validates the route table once before open
 
 The listener builds the sample catalog once with `state: Shelf::samples()`. Requests share the immutable route table and catalog, but each gets a fresh `BookPolicy`. Adding a title in the builder changes only that response. The [offline handler](src/Http/Books.kin) passes the same sample titles through `dispatchWith<List<String>>` without opening a socket.
 
+With `maxConnections: 4`, the listener can serve a shelf request while three other clients are still uploading. Network waits overlap, but Kin runs one handler at a time and commits its session changes before dispatching the next request.
+
 **Development only.** Blood 0.0.26's TLS implementation is pre-alpha and unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
 
 ```sh
