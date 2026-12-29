@@ -173,7 +173,9 @@ Each request sees committed data without restarting. A busy reader returns 503. 
 
 ## Feature one book over loopback HTTPS
 
-The separate [editor](bin/feature-server.kin) gives only `POST /featured` (`books.feature`) a writer through `dispatchWrite`. Each request can run one conditional `UPDATE` on an unfeatured title. If two rows match, `maxChanges: 1` rolls back the update and the server returns 500. A busy database returns 503. Check stored state before retrying a 500 because a commit outcome can be unknown.
+The [editor](bin/feature-server.kin) features one book and records its title in `feature_history` in the same write-only transaction. Only `POST /featured` (`books.feature`) gets the writer through `dispatchWrite`. Both HTTP grants must name that exact route: the first allows a write attempt and the second allows a transaction.
+
+The conditional `UPDATE` must match exactly one unfeatured book. Zero or two matches return 409 and leave the shelf unchanged. If the history `INSERT` fails, the update rolls back too. The two statements share `maxChanges: 2`, including cascades. Exceeding that limit returns 500. A busy database returns 503. Check stored state before retrying a 500 because a commit outcome can be unknown.
 
 **Use disposable data only.** The exact `Origin` header is required, but any local client can supply it. This demo has no authentication. Use the [Blood package setup and TLS precautions below](#try-the-same-routes-over-loopback-https). On Linux, start a fresh editor with its own WAL database and one-day identity:
 
@@ -194,17 +196,19 @@ kin build bin/feature-server.kin
   ./build/feature-server --allow-https-listen=routes@127.0.0.1:18082 \
     --allow-tls-chain="routes=$editor/routes.pem" --allow-tls-key="routes=$editor/routes.key" \
     --allow-sqlite-write="editor=$editor/books.db" \
-    '--allow-http-sqlite-write=editor@https://127.0.0.1:18082#POST:books.feature'
+    '--allow-http-sqlite-write=editor@https://127.0.0.1:18082#POST:books.feature' \
+    '--allow-http-sqlite-write-scope=editor@https://127.0.0.1:18082#POST:books.feature'
 )
 ```
 
-In a second terminal, paste the certificate path when prompted. The first request returns 204. Repeat the curl command to get 409, the same result as a missing title. Stop the editor with Ctrl-C to remove the temporary files.
+In a second terminal, paste the certificate path when prompted. The first request returns 204 after both changes commit. Repeat the curl command to get 409. The history query should still show just `[(1, 'The Secret Garden')]`. Stop the editor with Ctrl-C to remove the temporary files.
 
 ```sh
 read -r cert
 base=https://127.0.0.1:18082
 curl -i --cacert "$cert" -H "Origin: $base" -H 'Content-Type: application/json' \
   --data '{"title":"The Secret Garden"}' "$base/featured"
+python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT id, title FROM feature_history ORDER BY id").fetchall())' "${cert%/*}/books.db"
 ```
 
 ## Try the same routes over loopback HTTPS
