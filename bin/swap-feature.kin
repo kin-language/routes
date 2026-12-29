@@ -5,29 +5,40 @@ use Kin\Database\SqliteWriteFailure;
 use Kin\Database\TransactionFailure;
 use Kin\IO\Stderr;
 
+#[Row] #[Record] final class FeaturedBook
+{
+    public String $title;
+}
+
 enum SwapFailure { case NotFeatured; case NotAvailable; }
 
-#[Effects(Effect::Args, Effect::SqliteWrite, Effect::Stdout, Effect::Stderr)]
+#[Effects(Effect::Args, Effect::SqliteWrite, Effect::SqliteTransactionRead, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
 readonly $outgoing = $args[0] ?? '';
 readonly $incoming = $args[1] ?? '';
 if ($args->count() != 2 || $outgoing == '' || $incoming == '' || $outgoing == $incoming) {
-    Stderr::write("Usage: swap-feature --allow-sqlite-write=editor=PATH -- FEATURED_TITLE NEW_TITLE\n");
+    Stderr::write("Usage: swap-feature --allow-sqlite-write=editor=PATH --allow-sqlite-transaction-read=editor -- FEATURED_TITLE NEW_TITLE\n");
     return ExitStatus::Usage;
 }
 
-$result = Sqlite::transaction<Int, SwapFailure>('editor', fn ($tx) {
+$result = Sqlite::transaction<List<FeaturedBook>, SwapFailure>('editor', fn ($tx) {
     $removed = $tx->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
         [false, $outgoing, true])?;
     if ($removed != 1) { return Err(TransactionFailure::Aborted(SwapFailure::NotFeatured)); }
     $added = $tx->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
         [true, $incoming, false])?;
     if ($added != 1) { return Err(TransactionFailure::Aborted(SwapFailure::NotAvailable)); }
-    return Ok($removed + $added);
+    $replacement = $tx->one<FeaturedBook>(
+        'SELECT title FROM books WHERE title = ? AND featured = ?', [$incoming, true])?;
+    $found = match ($replacement) { Some($book) => $book->title == $incoming, None => false };
+    if (!$found) { return Err(TransactionFailure::Aborted(SwapFailure::NotAvailable)); }
+    return $tx->all<FeaturedBook>(
+        'SELECT title FROM books WHERE featured = ? ORDER BY position', [true], maxRows: 100);
 }, maxChanges: 2);
 
 readonly ($ok, $message) = match ($result) {
-    Ok($count) => (true, "Books updated: {$count}\n"),
+    Ok($books) => (true, "Books updated: 2\nFeatured: " . $books->map(fn ($book) => $book->title)->join(', ') . "\n"),
+    Err(TransactionFailure::Read($error)) => (false, "Cannot read the featured shelf; swap rolled back\n"),
     Err(TransactionFailure::Aborted($reason)) => match ($reason) {
         SwapFailure::NotFeatured => (false, "Expected one featured book with the first title\n"),
         SwapFailure::NotAvailable => (false, "Expected one unfeatured book with the second title\n"),

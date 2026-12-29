@@ -92,7 +92,9 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON
 
 The [swap-feature command](bin/swap-feature.kin) takes a featured title and its replacement. Both updates share one `Sqlite::transaction` with `maxChanges: 2`, including cascades. Each must match exactly one book. If the replacement is missing or already featured, the first book stays featured. Only the outer `Ok` confirms the swap.
 
-The example swaps *Pride & Prejudice* for *The Secret Garden* and prints `Books updated: 2`. Then the [feature command](bin/feature.kin) adds *Pride & Prejudice* back with a single `UPDATE` and `maxChanges: 1`. It prints `Books newly featured: 1`, then `Books newly featured: 0` on repeat.
+Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now featured and `$tx->all<FeaturedBook>` reads the updated shelf in position order. An ambiguous replacement or more than 100 featured rows rolls back both changes. `--allow-sqlite-transaction-read=editor` authorizes these reads on the writer’s connection. It takes no path, and a snapshot grant cannot replace it.
+
+The example swaps *Pride & Prejudice* for *The Secret Garden* and prints `Books updated: 2` and `Featured: The Secret Garden` after commit. Then the write-only [feature command](bin/feature.kin) adds *Pride & Prejudice* back with a single `UPDATE` and `maxChanges: 1`. It prints `Books newly featured: 1`, then `Books newly featured: 0` on repeat.
 
 On Linux with Blood 0.0.26, run `blood pkg add bsqlite --caps Clock,Fs,Stdio --dry-run` from the Kin compiler checkout first. Back in Routes, create a disposable SQLite database in write-ahead logging (WAL) mode. Keep this private directory separate from the HTTPS server’s read-only snapshot.
 
@@ -116,7 +118,8 @@ db.executescript('''
 db.close()
 PY
   grant="--allow-sqlite-write=editor=$editor/books.db"
-  ./build/swap-feature "$grant" -- 'Pride & Prejudice' 'The Secret Garden'
+  ./build/swap-feature "$grant" --allow-sqlite-transaction-read=editor \
+    -- 'Pride & Prejudice' 'The Secret Garden'
   ./build/feature "$grant" -- 'Pride & Prejudice'
   ./build/feature "$grant" -- 'Pride & Prejudice'
 )
