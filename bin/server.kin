@@ -99,8 +99,8 @@ readonly $table = Books::router(session: true);
 if ($table == null) { return ExitStatus::Failure; }
 return match (Server::serveHttps(dispatch(...), router: $table, state: Shelf::samples(),
     listen: '127.0.0.1:18080', identity: 'routes', session: 'routes-progress',
-    maxConnections: 4, maxBodyBytes: 4096,
-    handshakeTimeoutMs: 3000, readTimeoutMs: 5000, writeTimeoutMs: 5000,
+    maxConnections: 4, maxRequestsPerConnection: 50, idleTimeoutMs: 1500,
+    maxBodyBytes: 4096, handshakeTimeoutMs: 3000, readTimeoutMs: 5000, writeTimeoutMs: 5000,
     readCookies: ['routes_list'], writeCookies: ['routes_list'])) {
     Ok($served) => ExitStatus::Success,
     Err(ServerFailure::InvalidIdentity) => ExitStatus::Usage,

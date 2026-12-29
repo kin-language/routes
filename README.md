@@ -174,7 +174,9 @@ routes -i "$base/missing"          # 404
 rm "$jar"
 ```
 
-Press Ctrl-C in the first terminal to stop, then run the cleanup lines there. The listener allows three seconds for a TLS 1.3 handshake and accepts one HTTP/1.1 request per connection, one at a time. It requires the exact `Host: 127.0.0.1:18080`, caps request bodies at 4,096 bytes and gives reads and writes five seconds each. Other local processes can connect. The HTTPS grants give no outbound or general file access.
+Press Ctrl-C in the first terminal to stop, then run the cleanup lines there. The listener allows three seconds for a TLS 1.3 handshake. Each connection can serve up to 50 successive HTTP/1.1 requests and closes after 1.5 seconds idle. Kin checks cookies and sessions afresh on every request.
+
+The listener requires the exact `Host: 127.0.0.1:18080`, caps request bodies at 4,096 bytes and gives reads and writes five seconds each. Other local processes can connect. The HTTPS grants give no outbound or general file access.
 
 ## Inspect an optional HTTPS client
 
