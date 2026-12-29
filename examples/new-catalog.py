@@ -1,0 +1,23 @@
+"""Prepare a disposable WAL catalog in a fresh private directory."""
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+
+db = Path(sys.argv[1]) / 'books.db'
+db.touch(mode=0o600, exist_ok=False)
+with sqlite3.connect(db) as connection:
+    if connection.execute('PRAGMA journal_mode=WAL').fetchone() != ('wal',):
+        sys.exit('Cannot enable WAL')
+connection.close()
+
+status = ['kin', 'migrate', 'status', 'catalog', f'--allow-sqlite-live-read=catalog={db}']
+subprocess.run(status, check=True)
+subprocess.run(['kin', 'migrate', 'apply', 'catalog', f'--allow-sqlite-migrate=catalog={db}'], check=True)
+subprocess.run(status, check=True)
+
+with sqlite3.connect(db) as connection:
+    connection.executemany('INSERT INTO books (position, title, featured) VALUES (?, ?, ?)', [
+        (1, 'Pride & Prejudice', 1),
+        (2, 'The Secret Garden', 0),
+    ])

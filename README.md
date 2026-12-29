@@ -88,6 +88,20 @@ Both return 200. On the listener, both produce `{"title":"A Book","tags":["a+b",
 
 Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON must match the [title-only record](src/Http/BookInput.kin). A body without a supported content type returns 415. Kin accepts an optional UTF-8 charset but rejects `+json` subtypes and extra parameters. The listener rejects bodies over 4,096 bytes with 413 before dispatch.
 
+## Create a disposable WAL catalog
+
+The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.26, run `blood pkg add bsqlite --caps Clock,Fs,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
+
+```sh
+kin migrate plan catalog
+```
+
+The first migration creates `books` with `position` as its integer primary key and a nonunique title index. The second creates `feature_history`. The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
+
+1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists both migrations as `pending`.
+2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports both as `applied`. The servers and shelf commands never get this grant.
+3. The helper runs `status` again to verify both entries before inserting the two sample books.
+
 ## Edit the featured shelf offline
 
 The [featured command](bin/featured.kin) uses `Sqlite::liveAll<ShelfEntry>` to list up to 100 committed books in shelf order. It prints their stored positions. Each run sees a fresh snapshot, so the example below shows `1. Pride & Prejudice` before the swap and `2. The Secret Garden` afterward. An empty shelf prints `No featured books`.
@@ -102,7 +116,7 @@ Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now f
 
 The example swaps *Pride & Prejudice* for *The Secret Garden* and prints `Books updated: 2` and `Featured: The Secret Garden` after commit. Then the write-only [feature command](bin/feature.kin) adds *Pride & Prejudice* back with a single `UPDATE` and `maxChanges: 1`. It prints `Books newly featured: 1`, then `Books newly featured: 0` on repeat.
 
-On Linux with Blood 0.0.26, run `blood pkg add bsqlite --caps Clock,Fs,Stdio --dry-run` from the Kin compiler checkout first. Back in Routes, create a disposable SQLite database in write-ahead logging (WAL) mode. Keep this private directory separate from the HTTPS server’s read-only snapshot.
+Complete the [catalog setup](#create-a-disposable-wal-catalog) first, then run:
 
 ```sh
 kin permissions bin/featured.kin
@@ -117,7 +131,7 @@ kin build bin/feature.kin
   set -eu
   editor=$(mktemp -d /dev/shm/routes-editor.XXXXXXXX)
   trap 'rm -f "$editor/books.db" "$editor/books.db-wal" "$editor/books.db-shm"; rmdir "$editor"' EXIT
-  python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(sys.stdin.read())' "$editor/books.db" < examples/catalog.sql
+  python3 examples/new-catalog.py "$editor"
   live="--allow-sqlite-live-read=catalog=$editor/books.db"
   grant="--allow-sqlite-write=editor=$editor/books.db"
   ./build/featured "$live"
@@ -136,7 +150,7 @@ If a statement fails, Kin rolls back the transaction even if the closure handles
 
 ## Serve the live catalog over loopback HTTP
 
-The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](examples/catalog.sql) on each matching book request. It returns only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
+The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](#create-a-disposable-wal-catalog) on each matching book request. It returns only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
 
 `GET /report/{title}` returns the selected featured book as `book` and the remaining featured books in shelf order as `others`. Both queries run inside one `$db->readTransaction`, so a concurrent swap cannot mix two revisions. Missing and unfeatured titles return 404.
 
@@ -149,7 +163,7 @@ kin build bin/catalog-server.kin
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-catalog.XXXXXXXX)
   trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
-  python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(sys.stdin.read())' "$catalog/books.db" < examples/catalog.sql
+  python3 examples/new-catalog.py "$catalog"
   ./build/catalog-server --allow-http-listen=127.0.0.1:18081 \
     --allow-sqlite-live-read="catalog=$catalog/books.db" \
     --allow-http-sqlite-read=catalog@http://127.0.0.1:18081 \
@@ -193,7 +207,7 @@ kin build bin/feature-server.kin
     -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
     -keyout "$editor/routes.key" -out "$editor/routes.pem"
   chmod 600 "$editor/routes.key"
-  python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(sys.stdin.read())' "$editor/books.db" < examples/catalog.sql
+  python3 examples/new-catalog.py "$editor"
   echo "Certificate for curl: $editor/routes.pem"
   ./build/feature-server --allow-https-listen=routes@127.0.0.1:18082 \
     --allow-tls-chain="routes=$editor/routes.pem" --allow-tls-key="routes=$editor/routes.key" \

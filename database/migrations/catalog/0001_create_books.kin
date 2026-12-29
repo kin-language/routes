@@ -1,0 +1,10 @@
+use Kin\Database\Schema;
+
+return [
+    Schema::create('books', [
+        Schema::id('position'),
+        Schema::text('title'),
+        Schema::integer('featured'),
+    ]),
+    Schema::index('books', 'books_title', ['title']),
+];

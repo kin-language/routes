@@ -1,0 +1,8 @@
+use Kin\Database\Schema;
+
+return [
+    Schema::create('feature_history', [
+        Schema::id('id'),
+        Schema::text('title'),
+    ]),
+];
