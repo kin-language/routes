@@ -1,0 +1,11 @@
+<p>Books finished: <strong>{{ finished }}</strong></p>
+<form method="post" action="{{ action }}">
+  {{ csrf }}
+  <input type="hidden" name="action" value="finish">
+  <p><button type="submit">Mark a book finished</button></p>
+</form>
+<form method="post" action="{{ action }}">
+  {{ csrf }}
+  <input type="hidden" name="action" value="reset">
+  <p><button type="submit">Reset count</button></p>
+</form>

@@ -35,6 +35,8 @@ final class Books
             $routes[] = new Route(Method::Post, '/shelf/progress', 'progress.finish');
             $routes[] = new Route(Method::Put, '/shelf/progress', 'progress.rotate');
             $routes[] = new Route(Method::Delete, '/shelf/progress', 'progress.reset');
+            $routes[] = new Route(Method::Get, '/shelf/progress/edit', 'progress.edit');
+            $routes[] = new Route(Method::Post, '/shelf/progress/edit', 'progress.submit');
         }
         return match (Router::create($routes->freeze())) {
             Ok($router) => $router,

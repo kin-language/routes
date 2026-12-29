@@ -1,6 +1,10 @@
 use App\Http\Books;
 use App\Http\BookPolicy;
 use Kin\Cli\ExitStatus;
+use Kin\Html\FormAction;
+use Kin\Html\Html;
+use Kin\Html\HtmlDocument;
+use Kin\Html\HtmlFailure;
 use Kin\Http\HttpFailure;
 use Kin\Http\Request;
 use Kin\Http\Response;
@@ -34,13 +38,36 @@ function reply(Request $request, RouteMatch<String> $hit): Result<Response, Http
 #[Pure]
 function dispatch(Request $request, Router<String> $router, Session<ReadingProgress> $session): Result<SessionReply<ReadingProgress>, HttpFailure>
 {
-    $progress = $session->value() ?? new ReadingProgress(0);
     return $router->dispatchSession<ReadingProgress>($request,
-        fn ($req, $hit) => respond($req, $hit, $progress), middleware: [new BookPolicy(session: true)]);
+        fn ($req, $hit) => respond($req, $hit, $session), middleware: [new BookPolicy(session: true)]);
 }
 
-function respond(Request $request, RouteMatch<String> $hit, ReadingProgress $progress): Result<SessionReply<ReadingProgress>, HttpFailure>
+function page(Request $request, Session<ReadingProgress> $session, Int $finished): Result<HtmlDocument, HtmlFailure>
 {
+    $action = FormAction::sameOrigin($request, $request->url->withoutQuery())?;
+    $content = Html::view('books.progress', finished: $finished, action: $action, csrf: $session->csrf())?;
+    $body = Html::view('layouts.app', title: 'Reading progress', content: $content)?;
+    return Html::document('Reading progress', 'en', $body);
+}
+
+function respond(Request $request, RouteMatch<String> $hit, Session<ReadingProgress> $session): Result<SessionReply<ReadingProgress>, HttpFailure>
+{
+    $progress = $session->value() ?? new ReadingProgress(0);
+    if ($hit->action == 'progress.edit') {
+        return match (page($request, $session, $progress->finished)) {
+            Ok($doc) => Ok(SessionReply::Keep(Response::html($doc)?)),
+            Err($error) => Ok(SessionReply::Keep(Response::empty(500)?)),
+        };
+    }
+    if ($hit->action == 'progress.submit') {
+        $input = match ($request->form()) { Ok($fields) => $fields->encodeForm(), Err($error) => '' };
+        $redirect = Response::redirect($request, $request->url->withoutQuery())?;
+        if ($input == 'action=finish') {
+            return Ok(SessionReply::Save($redirect, new ReadingProgress($progress->finished + 1)));
+        }
+        if ($input == 'action=reset') { return Ok(SessionReply::Destroy($redirect)); }
+        return Ok(SessionReply::Keep(Response::empty(400)?));
+    }
     if ($hit->action == 'progress.show') {
         return Ok(SessionReply::Keep(Response::json($progress)?));
     }
