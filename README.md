@@ -73,7 +73,7 @@ Open `/shelf/new` to build a list with a [GET form](resources/views/books/builde
 
 Open `/shelf` on the loopback server below for three sample books. To supply your own titles, use one `book` query field per title, for example `/shelf?book=Tea%20%26%20Milk&book=Volume%20%3C2%3E`. The page keeps their order. A bare or empty `book` returns 400.
 
-The [shelf handler](src/Http/Shelf.kin) renders each title through a typed [book component](resources/views/components/book.kin.html). The [shelf view](resources/views/books/shelf.kin.html) passes its list and count to the [page layout](resources/views/layouts/app.kin.html). `Html::document` wraps the layout in a complete English page with a title and viewport, and `Response::html` sends it as UTF-8 HTML with `nosniff`. Rebuild after editing a template. Kin embeds all three in the binary, so the listener needs no file grant.
+The [shelf handler](src/Http/Shelf.kin) renders each title through a typed [book component](resources/views/components/book.kin.html). The [shelf view](resources/views/books/shelf.kin.html) passes its list and count to the [page layout](resources/views/layouts/app.kin.html). `Html::document` wraps the layout in a complete English page with a title, viewport and description. The shelf, builder and progress page each use a fixed `description:` so book titles and session data stay out of page metadata. `Response::html` sends UTF-8 HTML with `nosniff`. Rebuild after editing a template. Kin embeds all three in the binary, so the listener needs no file grant.
 
 ## Preview a book without saving it
 

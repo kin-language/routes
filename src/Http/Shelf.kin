@@ -32,12 +32,14 @@ final class Shelf
             false => Html::view('books.shelf', count: $titles->count(), books: $books)?,
         };
         $heading = 'Reading list';
+        $description = 'View the books on your reading list in the order you added them.';
         if ($entry != null) {
             $heading = 'Build a reading list';
+            $description = 'Preview a book title with optional sample books and bookmark the list.';
             $content = Html::view('books.builder', entry: $entry, samples: $samples, shelf: $content)?;
         }
         $body = Html::view('layouts.app', title: $heading, content: $content)?;
-        return Html::document(title: $heading, lang: 'en', body: $body);
+        return Html::document(title: $heading, lang: 'en', body: $body, description: $description);
     }
 
     public static function builder(Request $request, Bool $bullets): Result<Response, HttpFailure>

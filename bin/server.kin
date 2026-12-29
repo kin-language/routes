@@ -48,7 +48,8 @@ function page(Request $request, Session<ReadingProgress> $session, Int $finished
     $action = FormAction::sameOrigin($request, $request->url->withoutQuery())?;
     $content = Html::view('books.progress', finished: $finished, action: $action, csrf: $session->csrf(), json: $json, api: $api)?;
     $body = Html::view('layouts.app', title: 'Reading progress', content: $content)?;
-    return Html::document('Reading progress', 'en', $body);
+    return Html::document('Reading progress', 'en', $body,
+        description: 'Track finished books, reset the count and explore the reading progress API.');
 }
 
 function respond(Request $request, RouteMatch<String> $hit, Session<ReadingProgress> $session): Result<SessionReply<ReadingProgress>, HttpFailure>
