@@ -1,5 +1,6 @@
 use App\Http\Books;
 use App\Http\BookPolicy;
+use App\Http\Shelf;
 use Kin\Cli\ExitStatus;
 use Kin\Html\FormAction;
 use Kin\Html\Html;
@@ -47,7 +48,7 @@ function page(Request $request, Session<ReadingProgress> $session, Int $finished
 {
     $action = FormAction::sameOrigin($request, $request->url->withoutQuery())?;
     $content = Html::view('books.progress', finished: $finished, action: $action, csrf: $session->csrf(), json: $json, api: $api)?;
-    $body = Html::view('layouts.app', title: 'Reading progress', content: $content)?;
+    $body = Shelf::layout('/shelf/progress/edit', 'Reading progress', $content)?;
     return Html::document('Reading progress', 'en', $body,
         description: 'Track finished books, reset the count and explore the reading progress API.');
 }

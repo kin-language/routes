@@ -4,12 +4,28 @@ use Kin\Html\Html;
 use Kin\Html\HtmlDocument;
 use Kin\Html\HtmlFailure;
 use Kin\Http\HttpFailure;
+use Kin\Http\LocalUrl;
 use Kin\Http\Query;
 use Kin\Http\Request;
 use Kin\Http\Response;
 
 final class Shelf
 {
+    public static function layout(String $current, String $title, Html $content): Result<Html, HtmlFailure>
+    {
+        MutableList<Html> $links = [];
+        foreach (['/shelf' => 'Shelf', '/shelf/new' => 'Build a list', '/shelf/progress/edit' => 'Progress'] as $path => $label) {
+            if ($current == $path) {
+                $links[] = Html::render('<a href="#content" aria-current="page"><strong>{{ label }}</strong></a> ', label: $label)?;
+            } else {
+                ?LocalUrl $url = match (LocalUrl::parse($path)) { Ok($link) => $link, Err($error) => null };
+                if ($url == null) { return Err(HtmlFailure::InvalidText); }
+                $links[] = Html::render('<a href="{{ url }}">{{ label }}</a> ', url: $url, label: $label)?;
+            }
+        }
+        return Html::view('layouts.app', links: $links->freeze(), title: $title, content: $content);
+    }
+
     private static function samples(): List<String>
     {
         return ['Pride & Prejudice', 'The Left Hand of Darkness', 'The Wind in the Willows'];
@@ -38,7 +54,8 @@ final class Shelf
             $description = 'Preview a book title with optional sample books and bookmark the list.';
             $content = Html::view('books.builder', entry: $entry, samples: $samples, shelf: $content)?;
         }
-        $body = Html::view('layouts.app', title: $heading, content: $content)?;
+        $current = match ($entry == null) { true => '/shelf', false => '/shelf/new' };
+        $body = Shelf::layout($current, $heading, $content)?;
         return Html::document(title: $heading, lang: 'en', body: $body, description: $description);
     }
 
