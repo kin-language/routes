@@ -9,3 +9,16 @@
   <input type="hidden" name="action" value="reset">
   <p><button type="submit">Reset count</button></p>
 </form>
+<h2>Progress API</h2>
+<pre><code>GET /shelf/progress
+{{ json }}</code></pre>
+<table>
+  <caption>Methods for <code>/shelf/progress</code></caption>
+  <thead><tr><th scope="col">Method</th><th scope="col">Effect</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><code>GET</code></th><td>Read the count</td></tr>
+    <tr><th scope="row"><code>POST</code></th><td>Add one finished book</td></tr>
+    <tr><th scope="row"><code>PUT</code></th><td>Rotate the session ID, keep the count</td></tr>
+    <tr><th scope="row"><code>DELETE</code></th><td>End the session and reset the count</td></tr>
+  </tbody>
+</table>

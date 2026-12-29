@@ -115,6 +115,8 @@ rmdir "$tls"
 
 In a private browser profile that trusts the disposable identity, open `https://127.0.0.1:18080/shelf/progress/edit`. Choose **Mark a book finished** to increment the count or **Reset count** to clear it. Both [POST forms](resources/views/books/progress.kin.html) share the JSON API's session. Kin fills each `{{ csrf }}` slot using `csrf: $session->csrf()` and removes the verified `_token` before the handler reads `action`. A successful POST redirects with 303 to a fresh page, so refreshing does not repeat the write.
 
+Below the forms, a `pre` and `code` block shows the current JSON response for `GET /shelf/progress`. The captioned table lists the four API methods and their effects. Try changing the count and compare the page with the JSON response in the same browser.
+
 Every POST, PUT, PATCH and DELETE on this listener requires exactly one `Origin: https://127.0.0.1:18080` and a CSRF token, even before a session exists. The browser submits the hidden field automatically. For API clients, send `X-CSRF-Token: Fetch` on a GET, keep the nonce cookie and send the returned token with the write. Fetch again after the first save, rotation, logout, expiry or restart. Invalid proofs return 403 before routing. Don't automatically retry writes. These checks do not authenticate clients.
 
 The examples below fetch before every write. JSON and bodyless writes use the `X-CSRF-Token` header. For a URL-encoded POST such as `/preview/books`, send exactly one `_token` body field instead of the header. Kin removes it before dispatch. Never put tokens in a URL. The offline examples need no token.
