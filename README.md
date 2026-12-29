@@ -138,7 +138,9 @@ If a statement fails, Kin rolls back the transaction even if the closure handles
 
 The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](examples/catalog.sql) on each matching book request. It returns only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
 
-Use the [Blood package setup below](#try-the-same-routes-over-loopback-https) first. The live grant selects the file. The HTTP database grant binds `catalog` to the exact scheme, address and port. This listener has no session or write grant.
+`GET /report/{title}` returns the selected featured book as `book` and the remaining featured books in shelf order as `others`. Both queries run inside one `$db->readTransaction`, so a concurrent swap cannot mix two revisions. Missing and unfeatured titles return 404.
+
+Use the [Blood package setup below](#try-the-same-routes-over-loopback-https) first. The live grant selects the file. Both HTTP database grants bind `catalog` to the exact scheme, address and port. The listener needs the HTTP scope grant at startup because it serves the report. The offline `--allow-sqlite-read-scope` grant cannot replace it. This listener has no session or write grant.
 
 ```sh
 kin permissions bin/catalog-server.kin
@@ -150,7 +152,8 @@ kin build bin/catalog-server.kin
   python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(sys.stdin.read())' "$catalog/books.db" < examples/catalog.sql
   ./build/catalog-server --allow-http-listen=127.0.0.1:18081 \
     --allow-sqlite-live-read="catalog=$catalog/books.db" \
-    --allow-http-sqlite-read=catalog@http://127.0.0.1:18081
+    --allow-http-sqlite-read=catalog@http://127.0.0.1:18081 \
+    --allow-http-sqlite-read-scope=catalog@http://127.0.0.1:18081
 )
 ```
 
@@ -161,11 +164,12 @@ base=http://127.0.0.1:18081
 curl -i "$base/health"                       # 204, no query
 curl -i "$base/featured"                     # 200, up to 100 books in position order
 curl -i "$base/featured/Pride%20%26%20Prejudice"  # 200, one book
+curl -i "$base/report/Pride%20%26%20Prejudice"    # 200, book and an empty others list
 curl -i "$base/featured/The%20Secret%20Garden"   # 404, not featured
 curl -i -X POST "$base/featured"             # 405, Allow: GET, HEAD
 ```
 
-Each query sees the latest committed data without restarting. A busy reader returns 503. Other read errors, including duplicate matches for one title or more than 100 featured books, return 500 without partial results.
+Each request sees committed data without restarting. A busy reader returns 503. Other read errors, including duplicate matches for one title or a list or report exceeding 100 featured books, return 500 without partial results.
 
 ## Try the same routes over loopback HTTPS
 

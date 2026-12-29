@@ -1,5 +1,6 @@
 use App\Http\BookPolicy;
 use Kin\Cli\ExitStatus;
+use Kin\Database\ReadTransactionFailure;
 use Kin\Database\RequestReadFailure;
 use Kin\Database\SqliteReader;
 use Kin\Http\HttpFailure;
@@ -17,9 +18,15 @@ use Kin\Http\Server;
     public String $title;
 }
 
-enum Action { case Health; case Shelf; case Book; }
+#[Json] #[Record] final class BookReport
+{
+    public FeaturedBook $book;
+    public List<FeaturedBook> $others;
+}
 
-#[Effects(Effect::SqliteLiveRead)]
+enum Action { case Health; case Shelf; case Book; case Report; }
+
+#[Effects(Effect::SqliteLiveRead, Effect::HttpSqliteReadScope)]
 function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): Result<Response, HttpFailure>
 {
     if ($hit->action == Action::Health) { return Response::empty(); }
@@ -32,6 +39,24 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
         };
     }
     $title = $hit->params['title'] ?? '';
+    if ($hit->action == Action::Report) {
+        $report = $db->readTransaction<BookReport, String>(fn ($tx) {
+            $row = $tx->one<FeaturedBook>(
+                'SELECT position, title FROM books WHERE title = ? AND featured = ?', [$title, true])?;
+            ?FeaturedBook $book = match ($row) { Some($item) => $item, None => null };
+            if ($book == null) { return Err(ReadTransactionFailure::Aborted('missing')); }
+            $others = $tx->all<FeaturedBook>(
+                'SELECT position, title FROM books WHERE featured = ? AND position <> ? ORDER BY position',
+                [true, $book->position], maxRows: 99)?;
+            return Ok(new BookReport($book, $others));
+        });
+        return match ($report) {
+            Ok($value) => Response::json($value),
+            Err(ReadTransactionFailure::Aborted($reason)) => Response::empty(404),
+            Err(ReadTransactionFailure::Busy) => Response::empty(503),
+            Err($error) => Response::empty(500),
+        };
+    }
     return match ($db->liveOne<FeaturedBook>(
         'SELECT position, title FROM books WHERE title = ? AND featured = ?', [$title, true])) {
         Ok($row) => match ($row) {
@@ -43,17 +68,18 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
     };
 }
 
-#[Effects(Effect::SqliteLiveRead)]
+#[Effects(Effect::SqliteLiveRead, Effect::HttpSqliteReadScope)]
 function handle(Request $request, Router<Action> $router, SqliteReader $db): Result<Response, HttpFailure>
 {
     return $router->dispatchRead($request, $db, respond(...), middleware: [new BookPolicy()]);
 }
 
-#[Effects(Effect::HttpListen, Effect::SqliteLiveRead, Effect::HttpSqliteRead)]
+#[Effects(Effect::HttpListen, Effect::SqliteLiveRead, Effect::HttpSqliteRead, Effect::HttpSqliteReadScope)]
 return match (Router::create([
     new Route(Method::Get, '/health', Action::Health),
     new Route(Method::Get, '/featured', Action::Shelf),
     new Route(Method::Get, '/featured/{title}', Action::Book),
+    new Route(Method::Get, '/report/{title}', Action::Report),
 ])) {
     Err($failure) => ExitStatus::Failure,
     Ok($router) => match (Server::serve(handle(...), router: $router, database: 'catalog',
