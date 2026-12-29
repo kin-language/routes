@@ -26,7 +26,7 @@ final class Shelf
         return Html::view('layouts.app', links: $links->freeze(), title: $title, content: $content);
     }
 
-    private static function samples(): List<String>
+    public static function samples(): List<String>
     {
         return ['Pride & Prejudice', 'The Left Hand of Darkness', 'The Wind in the Willows'];
     }
@@ -59,7 +59,7 @@ final class Shelf
         return Html::document(title: $heading, lang: 'en', body: $body, description: $description);
     }
 
-    public static function builder(Request $request, Bool $bullets): Result<Response, HttpFailure>
+    public static function builder(Request $request, List<String> $catalog, Bool $bullets): Result<Response, HttpFailure>
     {
         ?Query $fields = match ($request->formQuery()) { Ok($q) => $q, Err($error) => null };
         if ($fields == null) { return Response::empty(400); }
@@ -78,7 +78,7 @@ final class Shelf
         MutableList<String> $titles = [];
         if ($entry != '') { $titles[] = $entry; }
         if ($samples) {
-            foreach (Shelf::samples() as $sample) { $titles[] = $sample; }
+            foreach ($catalog as $sample) { $titles[] = $sample; }
         }
         return match (Shelf::view($bullets, $titles->freeze(), entry: $entry, samples: $samples)) {
             Ok($page) => Response::html($page),
@@ -86,7 +86,7 @@ final class Shelf
         };
     }
 
-    public static function respond(Request $request, Bool $bullets): Result<Response, HttpFailure>
+    public static function respond(Request $request, List<String> $catalog, Bool $bullets): Result<Response, HttpFailure>
     {
         ?Query $query = match ($request->query()) { Ok($q) => $q, Err($error) => null };
         if ($query == null) { return Response::empty(400); }
@@ -96,7 +96,7 @@ final class Shelf
             if ($title == null || $title == '') { return Response::empty(400); }
             $titles[] = $title;
         }
-        $books = match ($titles->isEmpty()) { true => Shelf::samples(), false => $titles->freeze() };
+        $books = match ($titles->isEmpty()) { true => $catalog, false => $titles->freeze() };
         return match (Shelf::view($bullets, $books)) {
             Ok($page) => Response::html($page),
             Err($failure) => Response::empty(500),

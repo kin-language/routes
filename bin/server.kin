@@ -23,7 +23,7 @@ use Kin\Http\SessionReply;
 }
 
 #[Pure]
-function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
+function reply(Request $request, RouteMatch<String> $hit, List<String> $catalog): Result<Response, HttpFailure>
 {
     if ($hit->action == 'books.bullets') {
         $response = Response::empty()?;
@@ -34,14 +34,14 @@ function reply(Request $request, RouteMatch<String> $hit): Result<Response, Http
         return $response->withoutCookie('routes_list');
     }
     $style = $request->cookie('routes_list') ?? 'numbered';
-    return Books::render($request, $hit, bullets: $style == 'bullets');
+    return Books::render($request, $hit, $catalog, bullets: $style == 'bullets');
 }
 
 #[Pure]
-function dispatch(Request $request, Router<String> $router, Session<ReadingProgress> $session): Result<SessionReply<ReadingProgress>, HttpFailure>
+function dispatch(Request $request, Router<String> $router, List<String> $catalog, Session<ReadingProgress> $session): Result<SessionReply<ReadingProgress>, HttpFailure>
 {
-    return $router->dispatchSession<ReadingProgress>($request,
-        fn ($req, $hit) => respond($req, $hit, $session), middleware: [new BookPolicy(session: true)]);
+    return $router->dispatchSessionWith<ReadingProgress, List<String>>($request, $catalog,
+        fn ($req, $hit, $books) => respond($req, $hit, $books, $session), middleware: [new BookPolicy(session: true)]);
 }
 
 function page(Request $request, Session<ReadingProgress> $session, Int $finished, String $json, LocalUrl $api): Result<HtmlDocument, HtmlFailure>
@@ -53,7 +53,7 @@ function page(Request $request, Session<ReadingProgress> $session, Int $finished
         description: 'Track finished books, reset the count and explore the reading progress API.');
 }
 
-function respond(Request $request, RouteMatch<String> $hit, Session<ReadingProgress> $session): Result<SessionReply<ReadingProgress>, HttpFailure>
+function respond(Request $request, RouteMatch<String> $hit, List<String> $catalog, Session<ReadingProgress> $session): Result<SessionReply<ReadingProgress>, HttpFailure>
 {
     $progress = $session->value() ?? new ReadingProgress(0);
     if ($hit->action == 'progress.edit') {
@@ -91,13 +91,14 @@ function respond(Request $request, RouteMatch<String> $hit, Session<ReadingProgr
     if ($hit->action == 'progress.reset') {
         return Ok(SessionReply::Destroy(Response::empty()?));
     }
-    return Ok(SessionReply::Keep(reply($request, $hit)?));
+    return Ok(SessionReply::Keep(reply($request, $hit, $catalog)?));
 }
 
 #[Effects(Effect::HttpsListen, Effect::Session)]
 readonly $table = Books::router(session: true);
 if ($table == null) { return ExitStatus::Failure; }
-return match (Server::serveHttps(dispatch(...), router: $table, listen: '127.0.0.1:18080', identity: 'routes', session: 'routes-progress',
+return match (Server::serveHttps(dispatch(...), router: $table, state: Shelf::samples(),
+    listen: '127.0.0.1:18080', identity: 'routes', session: 'routes-progress',
     maxBodyBytes: 4096, handshakeTimeoutMs: 3000, readTimeoutMs: 5000, writeTimeoutMs: 5000,
     readCookies: ['routes_list'], writeCookies: ['routes_list'])) {
     Ok($served) => ExitStatus::Success,

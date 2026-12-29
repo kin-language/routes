@@ -48,25 +48,21 @@ final class Books
     {
         $router = Books::router();
         if ($router == null) { return Response::empty(500); }
-        return $router->dispatch($request, Books::reply(...), middleware: [new BookPolicy()]);
+        return $router->dispatchWith<List<String>>($request, Shelf::samples(),
+            fn ($req, $hit, $catalog) => Books::render($req, $hit, $catalog, bullets: false), middleware: [new BookPolicy()]);
     }
 
-    public static function reply(Request $request, RouteMatch<String> $hit): Result<Response, HttpFailure>
+    public static function render(Request $request, RouteMatch<String> $hit, List<String> $catalog, Bool $bullets): Result<Response, HttpFailure>
     {
-        return Books::render($request, $hit, bullets: false);
-    }
-
-    public static function render(Request $request, RouteMatch<String> $hit, Bool $bullets): Result<Response, HttpFailure>
-    {
-        $response = Books::response($request, $hit, $bullets)?;
+        $response = Books::response($request, $hit, $catalog, $bullets)?;
         if ($response->status->code != 200) { return Ok($response); }
         return $response->withHeader('X-Handler', $hit->action);
     }
 
-    private static function response(Request $request, RouteMatch<String> $hit, Bool $bullets): Result<Response, HttpFailure>
+    private static function response(Request $request, RouteMatch<String> $hit, List<String> $catalog, Bool $bullets): Result<Response, HttpFailure>
     {
-        if ($hit->action == 'books.shelf') { return Shelf::respond($request, $bullets); }
-        if ($hit->action == 'books.builder') { return Shelf::builder($request, $bullets); }
+        if ($hit->action == 'books.shelf') { return Shelf::respond($request, $catalog, $bullets); }
+        if ($hit->action == 'books.builder') { return Shelf::builder($request, $catalog, $bullets); }
         if ($hit->action == 'books.preview') { return BookPreview::respond($request); }
         return match ($hit->params['id']) {
             Some($id) => Response::text($id),

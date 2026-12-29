@@ -90,7 +90,9 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON
 
 ## Try the same routes over loopback HTTPS
 
-The optional [server](bin/server.kin) validates the route table once before opening the socket. An invalid table exits 1 without binding. Each request reuses the immutable table and gets a fresh `BookPolicy`. Only this command listens for connections. With Blood 0.0.26, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
+The optional [server](bin/server.kin) validates the route table once before opening the socket. An invalid table exits 1 without binding. Only this command listens for connections. With Blood 0.0.26, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
+
+The listener builds the sample catalog once with `state: Shelf::samples()`. Requests share the immutable route table and catalog, but each gets a fresh `BookPolicy`. Adding a title in the builder changes only that response. The [offline handler](src/Http/Books.kin) passes the same sample titles through `dispatchWith<List<String>>` without opening a socket.
 
 **Development only.** Blood 0.0.26's TLS implementation is pre-alpha and unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
 
@@ -145,7 +147,7 @@ write_route -X DELETE "$base/shelf/bullets"
 routes "$base/shelf"  # <ol>
 ```
 
-In that same terminal, count finished books with a [typed session](bin/server.kin). `dispatchSession<ReadingProgress>` runs the [progress routes](src/Http/Books.kin) through the same router and middleware as the shelf. The listener keeps only the count in memory. The `__Host-kin-routes-progress` cookie holds an opaque ID. Progress expires after 30 minutes idle, 12 hours total or a server restart. Send no body to the progress endpoint.
+In that same terminal, count finished books with a [typed session](bin/server.kin). `dispatchSessionWith<ReadingProgress, List<String>>` runs the [progress routes](src/Http/Books.kin) through the same router and middleware as the shelf. Each session keeps its own count in memory, separate from the shared catalog. The `__Host-kin-routes-progress` cookie holds an opaque ID. Progress expires after 30 minutes idle, 12 hours total or a server restart. Send no body to the progress endpoint.
 
 ```sh
 progress=$base/shelf/progress
