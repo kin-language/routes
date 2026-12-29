@@ -2,6 +2,7 @@ use App\Http\Books;
 use App\Http\BookPolicy;
 use App\Http\Shelf;
 use Kin\Cli\ExitStatus;
+use Kin\Database\Sqlite;
 use Kin\Html\FormAction;
 use Kin\Html\Html;
 use Kin\Html\HtmlDocument;
@@ -16,6 +17,11 @@ use Kin\Http\Server;
 use Kin\Http\ServerFailure;
 use Kin\Http\Session;
 use Kin\Http\SessionReply;
+
+#[Row] #[Record] final class CatalogBook
+{
+    public String $title;
+}
 
 #[Json] #[Record] final class ReadingProgress
 {
@@ -94,10 +100,16 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
     return Ok(SessionReply::Keep(reply($request, $hit, $catalog)?));
 }
 
-#[Effects(Effect::HttpsListen, Effect::Session)]
+#[Effects(Effect::SqliteRead, Effect::HttpsListen, Effect::Session)]
 readonly $table = Books::router(session: true);
 if ($table == null) { return ExitStatus::Failure; }
-return match (Server::serveHttps(dispatch(...), router: $table, state: Shelf::samples(),
+?List<String> $catalog = match (Sqlite::all<CatalogBook>('catalog',
+    'SELECT title FROM books WHERE featured = ? ORDER BY position', [true], maxRows: 100)) {
+    Ok($rows) => $rows->map(fn ($book) => $book->title),
+    Err($error) => null,
+};
+if ($catalog == null) { return ExitStatus::Failure; }
+return match (Server::serveHttps(dispatch(...), router: $table, state: $catalog,
     listen: '127.0.0.1:18080', identity: 'routes', session: 'routes-progress',
     maxConnections: 4, maxHandlers: 2,
     maxRequestsPerConnection: 50, idleTimeoutMs: 1500,

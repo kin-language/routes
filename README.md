@@ -90,9 +90,11 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON
 
 ## Try the same routes over loopback HTTPS
 
-The optional [server](bin/server.kin) validates the route table once before opening the socket. An invalid table exits 1 without binding. Only this command listens for connections. With Blood 0.0.26, run `blood pkg add http --dry-run` once to populate the package cache before Kin’s frozen build.
+The optional [server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. Only this command listens for connections. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate.
 
-The listener builds the sample catalog once with `state: Shelf::samples()`. Requests share the immutable route table and catalog, but each gets a fresh `BookPolicy`. Adding a title in the builder changes only that response. The [offline handler](src/Http/Books.kin) passes the same sample titles through `dispatchWith<List<String>>` without opening a socket.
+With Blood 0.0.26, run `blood pkg add http --dry-run` and `blood pkg add bsqlite --dry-run --caps Clock,Fs,Stdio` from the Kin compiler checkout, where `package.blood` lives. The HTTP dry run may report that adding the dependency requires approval. It still populates the cache for Kin’s frozen build. Return to Routes for the commands below.
+
+`Sqlite::all<CatalogBook>` selects up to 100 featured titles in shelf order. The listener shares those titles as immutable `state:`. Restart to load a new snapshot. A missing `catalog` grant exits 2; a query error, invalid title type or more than 100 featured rows exits 1. Requests never query the database or save progress to it. The [offline handler](src/Http/Books.kin) uses built-in titles and needs no database.
 
 With `maxConnections: 4` and `maxHandlers: 2`, the listener can serve two readers in parallel. Requests for the same live session run one at a time, including reads. One more request for that session can wait up to a second. If the queue is full or the wait expires, Kin returns 503 and closes the connection without running that request.
 
@@ -107,13 +109,27 @@ openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
   -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
   -keyout "$tls/routes.key" -out "$tls/routes.pem"
 chmod 600 "$tls/routes.key"
+python3 - "$tls/books.db" <<'PY'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.executescript('''
+    CREATE TABLE books (position INTEGER UNIQUE, title TEXT NOT NULL, featured INTEGER NOT NULL);
+    INSERT INTO books VALUES
+        (2, 'The Left Hand of Darkness', 1),
+        (1, 'Pride & Prejudice', 1),
+        (3, 'The Wind in the Willows', 1),
+        (4, 'The Secret Garden', 0);
+''')
+db.close()
+PY
 echo "Certificate for curl: $tls/routes.pem"
 ./build/server --allow-https-listen=routes@127.0.0.1:18080 \
+  --allow-sqlite-read="catalog=$tls/books.db" \
   --allow-tls-chain="routes=$tls/routes.pem" --allow-tls-key="routes=$tls/routes.key" \
   --allow-session=routes-progress@127.0.0.1:18080 \
   --allow-cookie-read=routes_list@127.0.0.1:18080 \
   --allow-cookie-write=routes_list@127.0.0.1:18080
-rm -f "$tls/routes.key" "$tls/routes.pem"
+rm -f "$tls/routes.key" "$tls/routes.pem" "$tls/books.db"
 rmdir "$tls"
 ```
 
