@@ -96,11 +96,15 @@ The offline shelf commands, live catalog and HTTPS editor each start with a fres
 kin migrate plan catalog
 ```
 
-The first migration creates `books` with `position` as its integer primary key and a nonunique title index. The second creates `feature_history`. The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
+The first migration creates `books` with `position` as its integer primary key and a nonunique title index. The second creates `feature_history`. The [third migration](database/migrations/catalog/0003_create_book_ratings.kin) adds optional catalog ratings without changing either earlier migration. Books with the same title can have different ratings because `foreignId` references `books.position`.
 
-1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists both migrations as `pending`.
-2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports both as `applied`. The servers and shelf commands never get this grant.
-3. The helper runs `status` again to verify both entries before inserting the two sample books.
+A unique index allows at most one rating per book. `stars` must be an integer from 1 through 5. Deleting a book also deletes its rating (`cascadeDelete: true`), so a rated book costs two changes against a writer’s `maxChanges` limit. External SQLite writers must enable `PRAGMA foreign_keys=ON` on each connection.
+
+The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
+
+1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all three migrations as `pending`.
+2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all three as `applied`. The servers and shelf commands never get this grant.
+3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets five stars and *The Secret Garden* starts unrated.
 
 ## Edit the featured shelf offline
 

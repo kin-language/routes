@@ -1,0 +1,9 @@
+use Kin\Database\Schema;
+
+return [
+    Schema::create('book_ratings', [
+        Schema::foreignId('book_position', 'books', 'position', cascadeDelete: true),
+        Schema::integer('stars', min: 1, max: 5),
+    ]),
+    Schema::unique('book_ratings', 'book_ratings_position', ['book_position']),
+];

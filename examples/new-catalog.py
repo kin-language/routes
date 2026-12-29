@@ -17,7 +17,9 @@ subprocess.run(['kin', 'migrate', 'apply', 'catalog', f'--allow-sqlite-migrate=c
 subprocess.run(status, check=True)
 
 with sqlite3.connect(db) as connection:
+    connection.execute('PRAGMA foreign_keys=ON')
     connection.executemany('INSERT INTO books (position, title, featured) VALUES (?, ?, ?)', [
         (1, 'Pride & Prejudice', 1),
         (2, 'The Secret Garden', 0),
     ])
+    connection.execute('INSERT INTO book_ratings (book_position, stars) VALUES (1, 5)')
