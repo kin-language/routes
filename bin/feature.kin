@@ -1,0 +1,28 @@
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteWriteFailure;
+use Kin\IO\Stderr;
+
+#[Effects(Effect::Args, Effect::SqliteWrite, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $title = $args[0] ?? '';
+if ($args->count() != 1 || $title == '') {
+    Stderr::write("Usage: feature --allow-sqlite-write=editor=PATH -- TITLE\n");
+    return ExitStatus::Usage;
+}
+
+readonly ($ok, $message) = match (Sqlite::execute('editor',
+    'UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
+    [true, $title, false], maxChanges: 1)) {
+    Ok($count) => (true, "Books newly featured: {$count}\n"),
+    Err(SqliteWriteFailure::TooManyChanges) => (false, "More than one change required; update rolled back\n"),
+    Err(SqliteWriteFailure::Busy) => (false, "Catalog is busy\n"),
+    Err(SqliteWriteFailure::CommitUnknown) => (false, "Check the catalog before retrying; commit outcome unknown\n"),
+    Err($error) => (false, "Cannot update the catalog\n"),
+};
+if (!$ok) {
+    Stderr::write($message);
+    return ExitStatus::Failure;
+}
+echo $message;

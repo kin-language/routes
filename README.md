@@ -88,6 +88,36 @@ Both return 200. On the listener, both produce `{"title":"A Book","tags":["a+b",
 
 Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON must match the [title-only record](src/Http/BookInput.kin). A body without a supported content type returns 415. Kin accepts an optional UTF-8 charset but rejects `+json` subtypes and extra parameters. The listener rejects bodies over 4,096 bytes with 413 before dispatch.
 
+## Feature one book offline
+
+The [feature command](bin/feature.kin) binds the title in a single `UPDATE` with `maxChanges: 1`. It only matches books that are not yet featured. The first run below prints `Books newly featured: 1`. A repeat or an unknown title prints `Books newly featured: 0`.
+
+On Linux with Blood 0.0.26, run `blood pkg add bsqlite --caps Clock,Fs,Stdio --dry-run` from the Kin compiler checkout first. Back in Routes, create a disposable SQLite database in write-ahead logging (WAL) mode. Keep this private directory separate from the HTTPS server’s read-only snapshot.
+
+```sh
+kin permissions bin/feature.kin
+kin build bin/feature.kin
+(
+  set -eu
+  editor=$(mktemp -d /dev/shm/routes-editor.XXXXXXXX)
+  trap 'rm -f "$editor/books.db" "$editor/books.db-wal" "$editor/books.db-shm"; rmdir "$editor"' EXIT
+  python3 - "$editor/books.db" <<'PY'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.executescript('''
+    PRAGMA journal_mode=WAL;
+    CREATE TABLE books (position INTEGER UNIQUE, title TEXT NOT NULL, featured INTEGER NOT NULL);
+    INSERT INTO books VALUES (1, 'Pride & Prejudice', 1), (2, 'The Secret Garden', 0);
+''')
+db.close()
+PY
+  ./build/feature --allow-sqlite-write="editor=$editor/books.db" -- 'The Secret Garden'
+  ./build/feature --allow-sqlite-write="editor=$editor/books.db" -- 'The Secret Garden'
+)
+```
+
+If two unfeatured books match, or a foreign key cascade would change another row, Kin rolls back the whole update. The command exits 1 and never retries automatically. If it reports an unknown commit outcome, check the stored state before retrying.
+
 ## Try the same routes over loopback HTTPS
 
 The optional [server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. Only this command listens for connections. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate.
