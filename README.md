@@ -71,7 +71,7 @@ Open `/shelf/new` to build a list with a [GET form](resources/views/books/builde
 
 `Request::formQuery()` reads `/shelf/new?title=C%2B%2B+%26+Tea&samples=yes` as `C++ & Tea` with samples selected. A raw `+` means a space here. The original `/shelf` route still uses `query()`, so `/shelf?book=A+B` displays `A+B`. The builder rejects duplicate or unknown fields and checkbox values other than `yes` with 400.
 
-Open `/shelf` on the loopback server below for three sample books. To supply your own titles, use one `book` query field per title, for example `/shelf?book=Tea%20%26%20Milk&book=Volume%20%3C2%3E`. The page keeps their order. A bare or empty `book` returns 400.
+Open `/shelf` on the [loopback HTTPS server](#try-the-same-routes-over-loopback-https) for three sample books. To supply your own titles, use one `book` query field per title, for example `/shelf?book=Tea%20%26%20Milk&book=Volume%20%3C2%3E`. The page keeps their order. A bare or empty `book` returns 400.
 
 The [shelf handler](src/Http/Shelf.kin) renders each title through a typed [book component](resources/views/components/book.kin.html). The [shelf view](resources/views/books/shelf.kin.html) passes its list and count to the [page layout](resources/views/layouts/app.kin.html). `Html::document` wraps the layout in a complete English page with a title, viewport and description. The shelf, builder and progress page each use a fixed `description:` so book titles and session data stay out of page metadata. `Response::html` sends UTF-8 HTML with `nosniff`. Rebuild after editing a template. Kin embeds all three in the binary, so the listener needs no file grant.
 
@@ -117,16 +117,7 @@ kin build bin/feature.kin
   set -eu
   editor=$(mktemp -d /dev/shm/routes-editor.XXXXXXXX)
   trap 'rm -f "$editor/books.db" "$editor/books.db-wal" "$editor/books.db-shm"; rmdir "$editor"' EXIT
-  python3 - "$editor/books.db" <<'PY'
-import sqlite3, sys
-db = sqlite3.connect(sys.argv[1])
-db.executescript('''
-    PRAGMA journal_mode=WAL;
-    CREATE TABLE books (position INTEGER UNIQUE, title TEXT NOT NULL, featured INTEGER NOT NULL);
-    INSERT INTO books VALUES (1, 'Pride & Prejudice', 1), (2, 'The Secret Garden', 0);
-''')
-db.close()
-PY
+  python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(sys.stdin.read())' "$editor/books.db" < examples/catalog.sql
   live="--allow-sqlite-live-read=catalog=$editor/books.db"
   grant="--allow-sqlite-write=editor=$editor/books.db"
   ./build/featured "$live"
@@ -143,9 +134,42 @@ PY
 
 If a statement fails, Kin rolls back the transaction even if the closure handles the error and returns `Ok`. Neither command retries automatically. If either reports an unknown commit outcome, check the stored state before retrying.
 
+## Serve the live catalog over loopback HTTP
+
+The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](examples/catalog.sql) on each matching book request. It returns only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
+
+Use the [Blood package setup below](#try-the-same-routes-over-loopback-https) first. The live grant selects the file. The HTTP database grant binds `catalog` to the exact scheme, address and port. This listener has no session or write grant.
+
+```sh
+kin permissions bin/catalog-server.kin
+kin build bin/catalog-server.kin
+(
+  set -eu
+  catalog=$(mktemp -d /dev/shm/routes-catalog.XXXXXXXX)
+  trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
+  python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(sys.stdin.read())' "$catalog/books.db" < examples/catalog.sql
+  ./build/catalog-server --allow-http-listen=127.0.0.1:18081 \
+    --allow-sqlite-live-read="catalog=$catalog/books.db" \
+    --allow-http-sqlite-read=catalog@http://127.0.0.1:18081
+)
+```
+
+In a second terminal, try these requests. Stop the server with Ctrl-C in the first terminal.
+
+```sh
+base=http://127.0.0.1:18081
+curl -i "$base/health"                       # 204, no query
+curl -i "$base/featured"                     # 200, up to 100 books in position order
+curl -i "$base/featured/Pride%20%26%20Prejudice"  # 200, one book
+curl -i "$base/featured/The%20Secret%20Garden"   # 404, not featured
+curl -i -X POST "$base/featured"             # 405, Allow: GET, HEAD
+```
+
+Each query sees the latest committed data without restarting. A busy reader returns 503. Other read errors, including duplicate matches for one title or more than 100 featured books, return 500 without partial results.
+
 ## Try the same routes over loopback HTTPS
 
-The optional [server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. Only this command listens for connections. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate.
+The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate.
 
 With Blood 0.0.26, run `blood pkg add http --dry-run` and `blood pkg add bsqlite --dry-run --caps Clock,Fs,Stdio` from the Kin compiler checkout, where `package.blood` lives. The HTTP dry run may report that adding the dependency requires approval. It still populates the cache for Kin’s frozen build. Return to Routes for the commands below.
 

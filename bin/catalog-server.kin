@@ -1,0 +1,66 @@
+use App\Http\BookPolicy;
+use Kin\Cli\ExitStatus;
+use Kin\Database\RequestReadFailure;
+use Kin\Database\SqliteReader;
+use Kin\Http\HttpFailure;
+use Kin\Http\Method;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\Route;
+use Kin\Http\RouteMatch;
+use Kin\Http\Router;
+use Kin\Http\Server;
+
+#[Row] #[Json] #[Record] final class FeaturedBook
+{
+    public Int $position;
+    public String $title;
+}
+
+enum Action { case Health; case Shelf; case Book; }
+
+#[Effects(Effect::SqliteLiveRead)]
+function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): Result<Response, HttpFailure>
+{
+    if ($hit->action == Action::Health) { return Response::empty(); }
+    if ($hit->action == Action::Shelf) {
+        return match ($db->liveAll<FeaturedBook>(
+            'SELECT position, title FROM books WHERE featured = ? ORDER BY position', [true], maxRows: 100)) {
+            Ok($books) => Response::json($books),
+            Err(RequestReadFailure::Busy) => Response::empty(503),
+            Err($error) => Response::empty(500),
+        };
+    }
+    $title = $hit->params['title'] ?? '';
+    return match ($db->liveOne<FeaturedBook>(
+        'SELECT position, title FROM books WHERE title = ? AND featured = ?', [$title, true])) {
+        Ok($row) => match ($row) {
+            Some($book) => Response::json($book),
+            None => Response::empty(404),
+        },
+        Err(RequestReadFailure::Busy) => Response::empty(503),
+        Err($error) => Response::empty(500),
+    };
+}
+
+#[Effects(Effect::SqliteLiveRead)]
+function handle(Request $request, Router<Action> $router, SqliteReader $db): Result<Response, HttpFailure>
+{
+    return $router->dispatchRead($request, $db, respond(...), middleware: [new BookPolicy()]);
+}
+
+#[Effects(Effect::HttpListen, Effect::SqliteLiveRead, Effect::HttpSqliteRead)]
+return match (Router::create([
+    new Route(Method::Get, '/health', Action::Health),
+    new Route(Method::Get, '/featured', Action::Shelf),
+    new Route(Method::Get, '/featured/{title}', Action::Book),
+])) {
+    Err($failure) => ExitStatus::Failure,
+    Ok($router) => match (Server::serve(handle(...), router: $router, database: 'catalog',
+        listen: '127.0.0.1:18081', maxConnections: 4, maxHandlers: 2,
+        maxRequestsPerConnection: 50, idleTimeoutMs: 1500,
+        maxBodyBytes: 4096, readTimeoutMs: 5000, writeTimeoutMs: 5000, drainTimeoutMs: 5000)) {
+        Ok($served) => ExitStatus::Success,
+        Err($failure) => ExitStatus::Failure,
+    },
+};
