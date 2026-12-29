@@ -116,11 +116,13 @@ The command and the [HTTPS startup snapshot](bin/server.kin) use `Query::table('
 
 Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change rows, but SQLite may need write access for locking and shared memory. Use the HTTPS server’s standalone snapshot when the files must be read-only.
 
-The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It runs two queries in one `Sqlite::readTransaction`: one for featured books and one for books available to feature. Both see the same committed shelf, even if another process swaps books between queries. If either section exceeds 100 books, the command exits 1 without printing a partial report.
+The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It runs two `Query::table` reads in one `Sqlite::readTransaction`: one for featured books and one for books available to feature. Both see the same committed shelf, even if another process swaps books between queries. If either section exceeds 100 books, the command exits 1 without printing a partial report.
 
 The [swap-feature command](bin/swap-feature.kin) takes a featured title and its replacement. Both updates share one `Sqlite::transaction` with `maxChanges: 2`, including cascades. Each must match exactly one book. If the replacement is missing or already featured, the first book stays featured. Only the outer `Ok` confirms the swap.
 
-Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now featured and `$tx->all<FeaturedBook>` reads the updated shelf in position order. An ambiguous replacement or more than 100 featured rows rolls back both changes. `--allow-sqlite-transaction-read=editor` authorizes these reads on the writer’s connection. It takes no path, and a snapshot grant cannot replace it.
+The swap mixes literal `UPDATE` statements with migration-checked `Query::table` reads on the same connection. Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now featured and `$tx->all<FeaturedBook>` reads the updated shelf in position order. An ambiguous replacement or more than 100 featured rows rolls back both changes.
+
+The swap names its transaction `catalog` so Kin checks the reads against `database/migrations/catalog` at build time. Both runtime grants must match that name. The write grant supplies the file path. `--allow-sqlite-transaction-read=catalog` authorizes the reads and takes no path. The write-only `feature` command still uses `editor`.
 
 The example swaps *Pride & Prejudice* for *The Secret Garden* and prints `Books updated: 2` and `Featured: The Secret Garden` after commit. Then the write-only [feature command](bin/feature.kin) adds *Pride & Prejudice* back with a single `UPDATE` and `maxChanges: 1`. It prints `Books newly featured: 1`, then `Books newly featured: 0` on repeat.
 
@@ -141,14 +143,14 @@ kin build bin/feature.kin
   trap 'rm -f "$editor/books.db" "$editor/books.db-wal" "$editor/books.db-shm"; rmdir "$editor"' EXIT
   python3 examples/new-catalog.py "$editor"
   live="--allow-sqlite-live-read=catalog=$editor/books.db"
-  grant="--allow-sqlite-write=editor=$editor/books.db"
   ./build/featured "$live"
-  ./build/swap-feature "$grant" --allow-sqlite-transaction-read=editor \
+  ./build/swap-feature --allow-sqlite-write="catalog=$editor/books.db" --allow-sqlite-transaction-read=catalog \
     -- 'Pride & Prejudice' 'The Secret Garden'
   ./build/featured "$live"
   ./build/shelf-report "$live" --allow-sqlite-read-scope=catalog
   # Featured (1): The Secret Garden
   # Available (1): Pride & Prejudice
+  grant="--allow-sqlite-write=editor=$editor/books.db"
   ./build/feature "$grant" -- 'Pride & Prejudice'
   ./build/feature "$grant" -- 'Pride & Prejudice'
 )

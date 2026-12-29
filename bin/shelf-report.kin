@@ -1,4 +1,5 @@
 use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
 use Kin\Database\ReadTransactionFailure;
 use Kin\Database\Sqlite;
 use Kin\IO\Stderr;
@@ -24,10 +25,10 @@ function section(String $label, List<Book> $books): String
 
 #[Effects(Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
 $report = Sqlite::readTransaction<ShelfReport, String>('catalog', fn ($tx) {
-    $featured = $tx->all<Book>('SELECT title FROM books WHERE featured = ? ORDER BY position',
-        [true], maxRows: 100)?;
-    $available = $tx->all<Book>('SELECT title FROM books WHERE featured = ? ORDER BY position',
-        [false], maxRows: 100)?;
+    $featured = $tx->all<Book>(
+        Query::table('books')->where('featured', 1)->orderBy('position'), maxRows: 100)?;
+    $available = $tx->all<Book>(
+        Query::table('books')->where('featured', 0)->orderBy('position'), maxRows: 100)?;
     return Ok(new ShelfReport($featured, $available));
 });
 

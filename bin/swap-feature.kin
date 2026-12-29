@@ -1,5 +1,6 @@
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
 use Kin\Database\Sqlite;
 use Kin\Database\SqliteWriteFailure;
 use Kin\Database\TransactionFailure;
@@ -17,11 +18,11 @@ readonly $args = Args::all();
 readonly $outgoing = $args[0] ?? '';
 readonly $incoming = $args[1] ?? '';
 if ($args->count() != 2 || $outgoing == '' || $incoming == '' || $outgoing == $incoming) {
-    Stderr::write("Usage: swap-feature --allow-sqlite-write=editor=PATH --allow-sqlite-transaction-read=editor -- FEATURED_TITLE NEW_TITLE\n");
+    Stderr::write("Usage: swap-feature --allow-sqlite-write=catalog=PATH --allow-sqlite-transaction-read=catalog -- FEATURED_TITLE NEW_TITLE\n");
     return ExitStatus::Usage;
 }
 
-$result = Sqlite::transaction<List<FeaturedBook>, SwapFailure>('editor', fn ($tx) {
+$result = Sqlite::transaction<List<FeaturedBook>, SwapFailure>('catalog', fn ($tx) {
     $removed = $tx->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
         [false, $outgoing, true])?;
     if ($removed != 1) { return Err(TransactionFailure::Aborted(SwapFailure::NotFeatured)); }
@@ -29,11 +30,11 @@ $result = Sqlite::transaction<List<FeaturedBook>, SwapFailure>('editor', fn ($tx
         [true, $incoming, false])?;
     if ($added != 1) { return Err(TransactionFailure::Aborted(SwapFailure::NotAvailable)); }
     $replacement = $tx->one<FeaturedBook>(
-        'SELECT title FROM books WHERE title = ? AND featured = ?', [$incoming, true])?;
+        Query::table('books')->where('title', $incoming)->where('featured', 1))?;
     $found = match ($replacement) { Some($book) => $book->title == $incoming, None => false };
     if (!$found) { return Err(TransactionFailure::Aborted(SwapFailure::NotAvailable)); }
     return $tx->all<FeaturedBook>(
-        'SELECT title FROM books WHERE featured = ? ORDER BY position', [true], maxRows: 100);
+        Query::table('books')->where('featured', 1)->orderBy('position'), maxRows: 100);
 }, maxChanges: 2);
 
 readonly ($ok, $message) = match ($result) {
