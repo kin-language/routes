@@ -100,10 +100,12 @@ The first migration creates `books` with `position` as its integer primary key a
 
 A unique index allows at most one rating per book. `stars` must be an integer from 1 through 5. Deleting a book also deletes its rating (`cascadeDelete: true`), so a rated book costs two changes against a writer’s `maxChanges` limit. External SQLite writers must enable `PRAGMA foreign_keys=ON` on each connection.
 
+The [fourth migration](database/migrations/catalog/0004_add_event_type.kin) adds `event_type` to `feature_history`. Existing entries and new rows that omit the column read as `featured`. The HTTPS editor still inserts just the title. An explicit `NULL` fails because the column is required.
+
 The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
 
-1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all three migrations as `pending`.
-2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all three as `applied`. The servers and shelf commands never get this grant.
+1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all four migrations as `pending`.
+2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all four as `applied`. The servers and shelf commands never get this grant.
 3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets five stars and *The Secret Garden* starts unrated.
 
 ## Edit the featured shelf offline
@@ -222,14 +224,14 @@ kin build bin/feature-server.kin
 )
 ```
 
-In a second terminal, paste the certificate path when prompted. The first request returns 204 after both changes commit. Repeat the curl command to get 409. The history query should still show just `[(1, 'The Secret Garden')]`. Stop the editor with Ctrl-C to remove the temporary files.
+In a second terminal, paste the certificate path when prompted. The first request returns 204 after both changes commit. Repeat the curl command to get 409. The history query should still show just `[(1, 'The Secret Garden', 'featured')]`. Stop the editor with Ctrl-C to remove the temporary files.
 
 ```sh
 read -r cert
 base=https://127.0.0.1:18082
 curl -i --cacert "$cert" -H "Origin: $base" -H 'Content-Type: application/json' \
   --data '{"title":"The Secret Garden"}' "$base/featured"
-python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT id, title FROM feature_history ORDER BY id").fetchall())' "${cert%/*}/books.db"
+python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT id, title, event_type FROM feature_history ORDER BY id").fetchall())' "${cert%/*}/books.db"
 ```
 
 ## Try the same routes over loopback HTTPS

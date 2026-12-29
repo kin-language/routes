@@ -1,0 +1,3 @@
+use Kin\Database\Schema;
+
+return [Schema::add('feature_history', Schema::text('event_type', default: 'featured'))];
