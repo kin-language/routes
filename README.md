@@ -94,6 +94,8 @@ The [featured command](bin/featured.kin) uses `Sqlite::liveAll<ShelfEntry>` to l
 
 Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change rows, but SQLite may need write access for locking and shared memory. Use the HTTPS server’s standalone snapshot when the files must be read-only.
 
+The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It runs two queries in one `Sqlite::readTransaction`: one for featured books and one for books available to feature. Both see the same committed shelf, even if another process swaps books between queries. If either section exceeds 100 books, the command exits 1 without printing a partial report.
+
 The [swap-feature command](bin/swap-feature.kin) takes a featured title and its replacement. Both updates share one `Sqlite::transaction` with `maxChanges: 2`, including cascades. Each must match exactly one book. If the replacement is missing or already featured, the first book stays featured. Only the outer `Ok` confirms the swap.
 
 Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now featured and `$tx->all<FeaturedBook>` reads the updated shelf in position order. An ambiguous replacement or more than 100 featured rows rolls back both changes. `--allow-sqlite-transaction-read=editor` authorizes these reads on the writer’s connection. It takes no path, and a snapshot grant cannot replace it.
@@ -105,6 +107,8 @@ On Linux with Blood 0.0.26, run `blood pkg add bsqlite --caps Clock,Fs,Stdio --d
 ```sh
 kin permissions bin/featured.kin
 kin build bin/featured.kin
+kin permissions bin/shelf-report.kin
+kin build bin/shelf-report.kin
 kin permissions bin/swap-feature.kin
 kin build bin/swap-feature.kin
 kin permissions bin/feature.kin
@@ -129,6 +133,9 @@ PY
   ./build/swap-feature "$grant" --allow-sqlite-transaction-read=editor \
     -- 'Pride & Prejudice' 'The Secret Garden'
   ./build/featured "$live"
+  ./build/shelf-report "$live" --allow-sqlite-read-scope=catalog
+  # Featured (1): The Secret Garden
+  # Available (1): Pride & Prejudice
   ./build/feature "$grant" -- 'Pride & Prejudice'
   ./build/feature "$grant" -- 'Pride & Prejudice'
 )

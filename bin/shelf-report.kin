@@ -1,0 +1,45 @@
+use Kin\Cli\ExitStatus;
+use Kin\Database\ReadTransactionFailure;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Record] final class Book
+{
+    public String $title;
+}
+
+#[Record] final class ShelfReport
+{
+    public List<Book> $featured;
+    public List<Book> $available;
+}
+
+function section(String $label, List<Book> $books): String
+{
+    if ($books->isEmpty()) { return "{$label} (0): none\n"; }
+    $count = $books->count();
+    $titles = $books->map(fn ($book) => $book->title)->join(', ');
+    return "{$label} ({$count}): {$titles}\n";
+}
+
+#[Effects(Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+$report = Sqlite::readTransaction<ShelfReport, String>('catalog', fn ($tx) {
+    $featured = $tx->all<Book>('SELECT title FROM books WHERE featured = ? ORDER BY position',
+        [true], maxRows: 100)?;
+    $available = $tx->all<Book>('SELECT title FROM books WHERE featured = ? ORDER BY position',
+        [false], maxRows: 100)?;
+    return Ok(new ShelfReport($featured, $available));
+});
+
+readonly ($ok, $message) = match ($report) {
+    Ok($shelf) => (true, section('Featured', $shelf->featured) . section('Available', $shelf->available)),
+    Err(ReadTransactionFailure::Aborted($reason)) => (false, $reason),
+    Err(ReadTransactionFailure::Busy) => (false, 'Catalog is busy'),
+    Err(ReadTransactionFailure::Read($error)) => (false, 'Cannot read the shelf report'),
+    Err(ReadTransactionFailure::TooManyStatements) => (false, 'Too many queries'),
+};
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+echo $message;
