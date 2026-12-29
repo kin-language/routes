@@ -171,6 +171,42 @@ curl -i -X POST "$base/featured"             # 405, Allow: GET, HEAD
 
 Each request sees committed data without restarting. A busy reader returns 503. Other read errors, including duplicate matches for one title or a list or report exceeding 100 featured books, return 500 without partial results.
 
+## Feature one book over loopback HTTPS
+
+The separate [editor](bin/feature-server.kin) gives only `POST /featured` (`books.feature`) a writer through `dispatchWrite`. Each request can run one conditional `UPDATE` on an unfeatured title. If two rows match, `maxChanges: 1` rolls back the update and the server returns 500. A busy database returns 503. Check stored state before retrying a 500 because a commit outcome can be unknown.
+
+**Use disposable data only.** The exact `Origin` header is required, but any local client can supply it. This demo has no authentication. Use the [Blood package setup and TLS precautions below](#try-the-same-routes-over-loopback-https). On Linux, start a fresh editor with its own WAL database and one-day identity:
+
+```sh
+kin permissions bin/feature-server.kin
+kin build bin/feature-server.kin
+(
+  set -eu
+  editor=$(mktemp -d /dev/shm/routes-write.XXXXXXXX)
+  trap 'rm -f "$editor/books.db" "$editor/books.db-wal" "$editor/books.db-shm" "$editor/routes.key" "$editor/routes.pem"; rmdir "$editor"' EXIT
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+    -nodes -x509 -days 1 -subj /CN=routes -addext 'subjectAltName=IP:127.0.0.1' \
+    -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
+    -keyout "$editor/routes.key" -out "$editor/routes.pem"
+  chmod 600 "$editor/routes.key"
+  python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).executescript(sys.stdin.read())' "$editor/books.db" < examples/catalog.sql
+  echo "Certificate for curl: $editor/routes.pem"
+  ./build/feature-server --allow-https-listen=routes@127.0.0.1:18082 \
+    --allow-tls-chain="routes=$editor/routes.pem" --allow-tls-key="routes=$editor/routes.key" \
+    --allow-sqlite-write="editor=$editor/books.db" \
+    '--allow-http-sqlite-write=editor@https://127.0.0.1:18082#POST:books.feature'
+)
+```
+
+In a second terminal, paste the certificate path when prompted. The first request returns 204. Repeat the curl command to get 409, the same result as a missing title. Stop the editor with Ctrl-C to remove the temporary files.
+
+```sh
+read -r cert
+base=https://127.0.0.1:18082
+curl -i --cacert "$cert" -H "Origin: $base" -H 'Content-Type: application/json' \
+  --data '{"title":"The Secret Garden"}' "$base/featured"
+```
+
 ## Try the same routes over loopback HTTPS
 
 The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate.

@@ -1,0 +1,59 @@
+use App\Http\BookInput;
+use Kin\Cli\ExitStatus;
+use Kin\Database\RequestWriteFailure;
+use Kin\Database\SqliteWriteFailure;
+use Kin\Database\SqliteWriteRoute;
+use Kin\Database\SqliteWriter;
+use Kin\Http\HttpFailure;
+use Kin\Http\Method;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\Route;
+use Kin\Http\RouteMatch;
+use Kin\Http\Router;
+use Kin\Http\Server;
+
+#[Effects(Effect::SqliteWrite, Effect::HttpSqliteWrite)]
+function feature(Request $request, RouteMatch<Bool> $hit, SqliteWriter $db): Result<Response, HttpFailure>
+{
+    ?BookInput $book = match ($request->json<BookInput>()) {
+        Ok($value) => $value,
+        Err($error) => null,
+    };
+    if ($book == null) { return Response::empty(400); }
+    if ($book->title->isEmpty()) { return Response::empty(422); }
+
+    return match ($db->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
+        [$hit->action, $book->title, false], maxChanges: 1)) {
+        Ok($count) => match ($count == 1) { true => Response::empty(204), false => Response::empty(409) },
+        Err(RequestWriteFailure::Database($error)) => match ($error) {
+            SqliteWriteFailure::Busy => Response::empty(503),
+            SqliteWriteFailure::Constraint => Response::empty(409),
+            SqliteWriteFailure::TooLarge => Response::empty(413),
+            SqliteWriteFailure::TooManyChanges => Response::empty(500),
+            SqliteWriteFailure::Query => Response::empty(500),
+            SqliteWriteFailure::Io => Response::empty(500),
+            SqliteWriteFailure::CommitUnknown => Response::empty(500),
+        },
+        Err(RequestWriteFailure::AlreadyAttempted) => Response::empty(500),
+    };
+}
+
+#[Effects(Effect::SqliteWrite, Effect::HttpSqliteWrite)]
+function handle(Request $request, Router<Bool> $router, SqliteWriteRoute $route): Result<Response, HttpFailure>
+{
+    return $router->dispatchWrite($request, $route, feature(...), middleware: []);
+}
+
+#[Effects(Effect::HttpsListen, Effect::SqliteWrite, Effect::HttpSqliteWrite)]
+return match (Router::create([new Route(Method::Post, '/featured', true, name: 'books.feature')])) {
+    Err($error) => ExitStatus::Failure,
+    Ok($router) => match (Server::serveHttps(handle(...), router: $router,
+        writer: 'editor', writeRoute: 'books.feature', listen: '127.0.0.1:18082', identity: 'routes',
+        maxConnections: 4, maxHandlers: 2, maxRequestsPerConnection: 10, idleTimeoutMs: 3000,
+        maxBodyBytes: 4096, handshakeTimeoutMs: 3000, readTimeoutMs: 5000, writeTimeoutMs: 5000,
+        drainTimeoutMs: 2000)) {
+        Ok($served) => ExitStatus::Success,
+        Err($error) => ExitStatus::Failure,
+    },
+};
