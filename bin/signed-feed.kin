@@ -9,6 +9,7 @@ use Kin\Database\SignedCursor;
 use Kin\Database\SqliteReader;
 use Kin\Http\HttpFailure;
 use Kin\Http\Method;
+use Kin\Http\Middleware;
 use Kin\Http\QueryField;
 use Kin\Http\Request;
 use Kin\Http\Response;
@@ -85,11 +86,13 @@ function feed(Request $request, RouteMatch<Int> $hit, SignedCursor $cursors, Sql
 }
 
 #[Effects(Effect::HttpCursorSign, Effect::HttpCursorVerify, Effect::SqliteLiveRead)]
-function handle(Request $request, Router<Int> $router, CursorRoute $route, SqliteReader $db): Result<Response, HttpFailure>
+function handle(Request $request, Router<Int> $router, CursorRoute $route, SqliteReader $db,
+    #[Inject] Middleware $policy): Result<Response, HttpFailure>
 {
-    return $router->dispatchCursor($request, $route, $db, feed(...), middleware: [new BookPolicy()]);
+    return $router->dispatchCursor($request, $route, $db, feed(...), middleware: [$policy]);
 }
 
+#[Provide(Middleware::class, BookPolicy::class)]
 #[Effects(Effect::HttpsListen, Effect::HttpCursorSign, Effect::HttpCursorVerify, Effect::SqliteLiveRead, Effect::HttpSqliteRead)]
 return match (Router::create([new Route(Method::Get, '/featured', 1, name: 'books.feed')])) {
     Err($error) => ExitStatus::Failure,
