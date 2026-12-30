@@ -23,11 +23,11 @@ if ($args->count() != 2 || $outgoing == '' || $incoming == '' || $outgoing == $i
 }
 
 $result = Sqlite::transaction<List<FeaturedBook>, SwapFailure>('catalog', fn ($tx) {
-    $removed = $tx->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
-        [false, $outgoing, true])?;
+    $removed = $tx->execute(Query::table('books')
+        ->where('title', $outgoing)->where('featured', 1)->update(featured: 0))?;
     if ($removed != 1) { return Err(TransactionFailure::Aborted(SwapFailure::NotFeatured)); }
-    $added = $tx->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
-        [true, $incoming, false])?;
+    $added = $tx->execute(Query::table('books')
+        ->where('title', $incoming)->where('featured', 0)->update(featured: 1))?;
     if ($added != 1) { return Err(TransactionFailure::Aborted(SwapFailure::NotAvailable)); }
     $replacement = $tx->one<FeaturedBook>(
         Query::table('books')->where('title', $incoming)->where('featured', 1))?;

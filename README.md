@@ -120,7 +120,7 @@ The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog
 
 The [swap-feature command](bin/swap-feature.kin) takes a featured title and its replacement. Both updates share one `Sqlite::transaction` with `maxChanges: 2`, including cascades. Each must match exactly one book. If the replacement is missing or already featured, the first book stays featured. Only the outer `Ok` confirms the swap.
 
-The swap mixes literal `UPDATE` statements with migration-checked `Query::table` reads on the same connection. Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now featured and `$tx->all<FeaturedBook>` reads the updated shelf in position order. An ambiguous replacement or more than 100 featured rows rolls back both changes.
+Kin checks both `$tx->execute(Query::table(...))` updates and both reads against the catalog migrations. The transaction sets the change limit once for the whole swap. Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now featured and `$tx->all<FeaturedBook>` reads the updated shelf in position order. An ambiguous replacement or more than 100 featured rows rolls back both changes.
 
 `feature` and `swap-feature` use `--allow-sqlite-write=catalog=PATH`. Only `swap-feature` also needs `--allow-sqlite-transaction-read=catalog` to read pending changes.
 
