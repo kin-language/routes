@@ -174,6 +174,10 @@ If a statement fails, Kin rolls back the transaction even if the closure handles
 
 The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](#create-a-disposable-wal-catalog) on each matching book request. Kin checks the `Query::table` reads against the `catalog` migrations at build time. `liveOne` and `liveAll` return only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
 
+`GET /shelf` pages through featured books even when `/featured` exceeds its 100-book limit. Start without a cursor. `$db->livePage` returns up to 25 `items` in ascending `position` order. Pass the response’s `next` integer as `?after=` to resume strictly after that position. Stop when `next` is `null`, even on a full page. Zero and negative positions are valid. Invalid, repeated or unknown parameters return 400.
+
+`position` is the projected `Schema::id` from the first migration. Each request reapplies the featured filter to a fresh snapshot, so changes behind the cursor can be missed. `kin permissions` shows a maximum of 26 rows because Kin checks one extra row to decide whether another page exists. The cursor needs no new grant.
+
 `GET /report/{title}` returns the selected featured book as `book` and the remaining featured books in shelf order as `others`. Both queries run inside one `$db->readTransaction`, so a concurrent swap cannot mix two revisions. Missing and unfeatured titles return 404.
 
 Use the [Blood package setup below](#try-the-same-routes-over-loopback-https) first. The live grant selects the file. Both HTTP database grants bind `catalog` to the exact scheme, address and port. The listener needs the HTTP scope grant at startup because it serves the report. The offline `--allow-sqlite-read-scope` grant cannot replace it. This listener has no session or write grant.
@@ -198,11 +202,30 @@ In a second terminal, try these requests. Stop the server with Ctrl-C in the fir
 ```sh
 base=http://127.0.0.1:18081
 curl -i "$base/health"                       # 204, no query
+curl -i "$base/shelf"                        # 200, items and next
 curl -i "$base/featured"                     # 200, up to 100 books in position order
 curl -i "$base/featured/Pride%20%26%20Prejudice"  # 200, one book
 curl -i "$base/report/Pride%20%26%20Prejudice"    # 200, book and an empty others list
 curl -i "$base/featured/The%20Secret%20Garden"   # 404, not featured
 curl -i -X POST "$base/featured"             # 405, Allow: GET, HEAD
+```
+
+To follow every page, use the returned cursor rather than adding 25. Positions can have gaps.
+
+```sh
+python3 - <<'PY'
+import json, urllib.request
+url = 'http://127.0.0.1:18081/shelf'
+after = None
+while True:
+    with urllib.request.urlopen(url if after is None else f'{url}?after={after}') as response:
+        page = json.load(response)
+    for book in page['items']:
+        print(book['position'], book['title'])
+    after = page['next']
+    if after is None:
+        break
+PY
 ```
 
 Each request sees committed data without restarting. A busy reader returns 503. Other read errors, including duplicate matches for one title or a list or report exceeding 100 featured books, return 500 without partial results.

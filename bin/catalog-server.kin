@@ -6,6 +6,7 @@ use Kin\Database\RequestReadFailure;
 use Kin\Database\SqliteReader;
 use Kin\Http\HttpFailure;
 use Kin\Http\Method;
+use Kin\Http\QueryField;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Route;
@@ -25,12 +26,36 @@ use Kin\Http\Server;
     public List<FeaturedBook> $others;
 }
 
-enum Action { case Health; case Shelf; case Book; case Report; }
+#[Json] #[Record] final class ShelfPage
+{
+    public List<FeaturedBook> $items;
+    public ?Int $next;
+}
+
+enum Action { case Health; case Shelf; case Page; case Book; case Report; }
 
 #[Effects(Effect::SqliteLiveRead, Effect::HttpSqliteReadScope)]
 function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): Result<Response, HttpFailure>
 {
     if ($hit->action == Action::Health) { return Response::empty(); }
+    if ($hit->action == Action::Page) {
+        ?List<QueryField> $fields = match ($request->query()) { Ok($query) => $query->fields(), Err($error) => null };
+        if ($fields == null) { return Response::empty(400); }
+        ?Int $after = null;
+        foreach ($fields as $field) {
+            $value = $field->value;
+            if ($field->name != 'after' || $after != null) { return Response::empty(400); }
+            if ($value == null) { return Response::empty(400); }
+            $after = match (Json::decode<Int>($value)) { Ok($id) => $id, Err($error) => null };
+            if ($after == null) { return Response::empty(400); }
+        }
+        return match ($db->livePage<FeaturedBook>(
+            Query::table('books')->where('featured', 1)->orderBy('position'), size: 25, after: $after)) {
+            Ok($page) => Response::json(new ShelfPage($page->items, $page->next)),
+            Err(RequestReadFailure::Busy) => Response::empty(503),
+            Err($error) => Response::empty(500),
+        };
+    }
     if ($hit->action == Action::Shelf) {
         return match ($db->liveAll<FeaturedBook>(
             Query::table('books')->where('featured', 1)->orderBy('position'), maxRows: 100)) {
@@ -78,6 +103,7 @@ function handle(Request $request, Router<Action> $router, SqliteReader $db): Res
 #[Effects(Effect::HttpListen, Effect::SqliteLiveRead, Effect::HttpSqliteRead, Effect::HttpSqliteReadScope)]
 return match (Router::create([
     new Route(Method::Get, '/health', Action::Health),
+    new Route(Method::Get, '/shelf', Action::Page),
     new Route(Method::Get, '/featured', Action::Shelf),
     new Route(Method::Get, '/featured/{title}', Action::Book),
     new Route(Method::Get, '/report/{title}', Action::Report),
