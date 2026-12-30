@@ -247,6 +247,54 @@ PY
 
 Each request sees committed data without restarting. A busy reader returns 503. Other read errors, including duplicate matches for one title or a list or report exceeding 100 featured books, return 500 without partial results.
 
+## Follow signed links over loopback HTTPS
+
+The [signed feed](bin/signed-feed.kin) serves two featured books per page. Follow the paths in the `Link` header: `rel=next` moves forward and `rel=prev` moves back. Only `GET /featured` (`books.feed`) receives the signing and verification handles. Each link binds the position to that route, direction, `position.asc.v1` purpose and `featured=1` filter. Invalid or unsigned cursors return 400 before the database read.
+
+**A signature does not hide the position or grant access.** The feed is public and reapplies the featured filter on every page. Links have no expiry. Reusing a key keeps bookmarks valid across restarts; this example generates a fresh key on each run. The key is separate from the TLS identity and never goes in the URL or command arguments.
+
+Use the [development TLS precautions below](#try-the-same-routes-over-loopback-https). Run this example on Linux without shell tracing. It creates a disposable catalog and adds two featured books so the first page has a next link.
+
+```sh
+kin permissions bin/signed-feed.kin
+kin build bin/signed-feed.kin
+(
+  set -eu
+  feed=$(mktemp -d /dev/shm/routes-feed.XXXXXXXX)
+  trap 'rm -f "$feed/books.db" "$feed/books.db-wal" "$feed/books.db-shm" "$feed/routes.key" "$feed/routes.pem"; rmdir "$feed"' EXIT
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+    -nodes -x509 -days 1 -subj /CN=routes -addext 'subjectAltName=IP:127.0.0.1' \
+    -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' \
+    -keyout "$feed/routes.key" -out "$feed/routes.pem"
+  chmod 600 "$feed/routes.key"
+  python3 examples/new-catalog.py "$feed"
+  python3 - "$feed/books.db" <<'PY'
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.executemany('INSERT INTO books VALUES (?, ?, 1)', [(3, 'Emma'), (4, 'Persuasion')])
+PY
+  echo "Certificate for curl: $feed/routes.pem"
+  ROUTES_FEED_KEY=$(openssl rand -hex 32)
+  export ROUTES_FEED_KEY
+  ./build/signed-feed --allow-https-listen=routes@127.0.0.1:18083 \
+    --allow-tls-chain="routes=$feed/routes.pem" --allow-tls-key="routes=$feed/routes.key" \
+    --allow-sqlite-live-read="catalog=$feed/books.db" \
+    --allow-http-sqlite-read=catalog@https://127.0.0.1:18083 \
+    --allow-http-cursor-sign=ROUTES_FEED_KEY@https://127.0.0.1:18083/books.feed \
+    --allow-http-cursor-verify=ROUTES_FEED_KEY@https://127.0.0.1:18083/books.feed
+)
+```
+
+In another terminal, paste the certificate path at `read`. The first request returns *Pride & Prejudice* and *Emma*. For the second request, paste just the path between `<` and `>` in the `Link` header. It returns *Persuasion* and a link back. Stop the listener with Ctrl-C.
+
+```sh
+read -r cert
+base=https://127.0.0.1:18083
+curl -i --cacert "$cert" "$base/featured"
+read -r next
+curl -i --cacert "$cert" "$base$next"
+```
+
 ## Feature one book over loopback HTTPS
 
 The [editor](bin/feature-server.kin) features one book, records its title in `feature_history` and checks the pending change before committing. Only `POST /featured` (`books.feature`) gets the writer through `dispatchWrite`. All three HTTP database grants must name that exact route. They authorize a write attempt, a transaction and a read on the writer’s connection. `Effect::HttpSqliteTransactionRead` requires its own grant even if the app already has CLI or independent HTTP read access.
