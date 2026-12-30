@@ -184,6 +184,10 @@ For the last page of either route, start with `?before=null`. The server passes 
 
 `position` is the projected `Schema::id` from the first migration. Both routes reapply the featured filter to a fresh snapshot. Changes behind the cursor can be missed, and renaming a book between title pages can skip or repeat it. `kin permissions` shows a maximum of 26 rows because Kin checks one extra row to decide whether another page exists. Neither cursor needs a new grant.
 
+For shareable links, start at `/browse` or `/browse/titles`. These routes return the same JSON as the shelf routes, but accept only `CursorToken` values for `after` and `before`. Follow the path inside the HTTP `Link` header, for example `</browse?after=MTppOjI1>; rel=next`. To walk backward, start at `/shelf?before=null` or `/shelf/titles?before=null` and follow `rel=prev`. A null cursor produces no link. If a title cursor exceeds 1,024 UTF-8 bytes of title text, the raw JSON cursor remains available for `/shelf/titles` and the server omits the link rather than truncating it.
+
+**Tokens are readable and unsigned.** They contain only public positions and, for title order, public titles. A client can edit the starting point, but every query still requires the listener’s grants and filters for featured books. Bare, empty, mixed, repeated, malformed, oversized or wrong-type tokens return 400.
+
 `GET /report/{title}` returns the selected featured book as `book` and the remaining featured books in shelf order as `others`. Both queries run inside one `$db->readTransaction`, so a concurrent swap cannot mix two revisions. Missing and unfeatured titles return 404.
 
 Use the [Blood package setup below](#try-the-same-routes-over-loopback-https) first. The live grant selects the file. Both HTTP database grants bind `catalog` to the exact scheme, address and port. The listener needs the HTTP scope grant at startup because it serves the report. The offline `--allow-sqlite-read-scope` grant cannot replace it. This listener has no session or write grant.
@@ -208,6 +212,8 @@ In a second terminal, try these requests. Stop the server with Ctrl-C in the fir
 ```sh
 base=http://127.0.0.1:18081
 curl -i "$base/health"                       # 204, no query
+curl -i "$base/browse"                       # Link: rel=next when more books follow
+curl -i "$base/browse/titles"                # same links with title and position encoded together
 curl -i "$base/shelf"                        # 200, items and next
 curl -i "$base/shelf/titles"                 # 200, title order with position as the tie-breaker
 curl -i "$base/shelf/titles?before=null"     # 200, last page and previous

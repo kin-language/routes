@@ -1,6 +1,7 @@
 use App\Http\BookPolicy;
 use Kin\Cli\ExitStatus;
 use Kin\Database\Cursor;
+use Kin\Database\CursorToken;
 use Kin\Database\Query;
 use Kin\Database\ReadTransactionFailure;
 use Kin\Database\RequestReadFailure;
@@ -51,13 +52,32 @@ use Kin\Http\Server;
     public ?FeaturedBook $previous;
 }
 
-enum Action { case Health; case Shelf; case Page; case Titles; case Book; case Report; }
+enum Action { case Health; case Shelf; case Page; case Titles; case Browse; case BrowseTitles; case Book; case Report; }
+
+function linked(Response $response, Bool $backward, ?Int $position = null, ?Cursor<String> $title = null): Result<Response, HttpFailure>
+{
+    ?String $token = null;
+    $path = '/browse';
+    if ($title != null) {
+        $path = '/browse/titles';
+        $token = match (CursorToken::encode($title)) { Ok($text) => $text, Err($error) => null };
+    } else if ($position != null) {
+        $token = match (CursorToken::encode($position)) { Ok($text) => $text, Err($error) => null };
+    }
+    if ($token == null) { return Ok($response); }
+    $link = match ($backward) {
+        true => "<{$path}?before={$token}>; rel=prev",
+        false => "<{$path}?after={$token}>; rel=next",
+    };
+    return $response->withHeader('Link', $link);
+}
 
 #[Effects(Effect::SqliteLiveRead, Effect::HttpSqliteReadScope)]
 function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): Result<Response, HttpFailure>
 {
     if ($hit->action == Action::Health) { return Response::empty(); }
-    if ($hit->action == Action::Page || $hit->action == Action::Titles) {
+    $tokens = $hit->action == Action::Browse || $hit->action == Action::BrowseTitles;
+    if ($tokens || $hit->action == Action::Page || $hit->action == Action::Titles) {
         ?List<QueryField> $fields = match ($request->query()) { Ok($query) => $query->fields(), Err($error) => null };
         if ($fields == null) { return Response::empty(400); }
         ?String $raw = null;
@@ -69,20 +89,24 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
             $raw = $field->value;
             if ($raw == null) { return Response::empty(400); }
         }
-        if ($backward && ($raw ?? '') == 'null') { $raw = null; }
-        if ($hit->action == Action::Titles) {
+        if (!$tokens && $backward && ($raw ?? '') == 'null') { $raw = null; }
+        if ($hit->action == Action::Titles || $hit->action == Action::BrowseTitles) {
             ?Cursor<String> $cursor = null;
             if ($raw != null) {
-                $cursor = match (Json::decode<FeaturedBook>($raw)) {
-                    Ok($book) => new Cursor($book->title, $book->position),
-                    Err($error) => null,
+                $cursor = match ($tokens) {
+                    true => match (CursorToken::decodeString($raw)) { Ok($key) => $key, Err($error) => null },
+                    false => match (Json::decode<FeaturedBook>($raw)) {
+                        Ok($book) => new Cursor($book->title, $book->position),
+                        Err($error) => null,
+                    },
                 };
                 if ($cursor == null) { return Response::empty(400); }
             }
             if ($backward) {
                 return match ($db->livePage<FeaturedBook>(Query::table('books')->where('featured', 1)
                     ->orderBy('title')->orderBy('position'), size: 25, before: $cursor)) {
-                    Ok($page) => Response::json(new PreviousTitlePage($page->items, titleCursor($page->previous))),
+                    Ok($page) => linked(Response::json(new PreviousTitlePage($page->items, titleCursor($page->previous)))?,
+                        true, title: $page->previous),
                     Err(RequestReadFailure::Busy) => Response::empty(503),
                     Err($error) => Response::empty(500),
                 };
@@ -90,27 +114,33 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
             $result = $db->livePage<FeaturedBook>(Query::table('books')->where('featured', 1)
                 ->orderBy('title')->orderBy('position'), size: 25, after: $cursor);
             return match ($result) {
-                Ok($page) => Response::json(new TitlePage($page->items, titleCursor($page->next))),
+                Ok($page) => linked(Response::json(new TitlePage($page->items, titleCursor($page->next)))?,
+                    false, title: $page->next),
                 Err(RequestReadFailure::Busy) => Response::empty(503),
                 Err($error) => Response::empty(500),
             };
         }
         ?Int $position = null;
         if ($raw != null) {
-            $position = match (Json::decode<Int>($raw)) { Ok($id) => $id, Err($error) => null };
+            $position = match ($tokens) {
+                true => match (CursorToken::decodeId($raw)) { Ok($id) => $id, Err($error) => null },
+                false => match (Json::decode<Int>($raw)) { Ok($id) => $id, Err($error) => null },
+            };
             if ($position == null) { return Response::empty(400); }
         }
         if ($backward) {
             return match ($db->livePage<FeaturedBook>(
                 Query::table('books')->where('featured', 1)->orderBy('position'), size: 25, before: $position)) {
-                Ok($page) => Response::json(new PreviousShelfPage($page->items, $page->previous)),
+                Ok($page) => linked(Response::json(new PreviousShelfPage($page->items, $page->previous))?,
+                    true, position: $page->previous),
                 Err(RequestReadFailure::Busy) => Response::empty(503),
                 Err($error) => Response::empty(500),
             };
         }
         return match ($db->livePage<FeaturedBook>(
             Query::table('books')->where('featured', 1)->orderBy('position'), size: 25, after: $position)) {
-            Ok($page) => Response::json(new ShelfPage($page->items, $page->next)),
+            Ok($page) => linked(Response::json(new ShelfPage($page->items, $page->next))?,
+                false, position: $page->next),
             Err(RequestReadFailure::Busy) => Response::empty(503),
             Err($error) => Response::empty(500),
         };
@@ -170,6 +200,8 @@ return match (Router::create([
     new Route(Method::Get, '/health', Action::Health),
     new Route(Method::Get, '/shelf', Action::Page),
     new Route(Method::Get, '/shelf/titles', Action::Titles),
+    new Route(Method::Get, '/browse', Action::Browse),
+    new Route(Method::Get, '/browse/titles', Action::BrowseTitles),
     new Route(Method::Get, '/featured', Action::Shelf),
     new Route(Method::Get, '/featured/{title}', Action::Book),
     new Route(Method::Get, '/report/{title}', Action::Report),
