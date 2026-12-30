@@ -110,13 +110,15 @@ The examples below call [new-catalog.py](examples/new-catalog.py) to create an e
 
 ## Edit the featured shelf offline
 
-The [featured command](bin/featured.kin) uses `Sqlite::liveAll<ShelfEntry>` to list up to 100 committed books in shelf order. It prints their stored positions. Each run sees a fresh snapshot, so the example below shows `1. Pride & Prejudice` before the swap and `2. The Secret Garden` afterward. An empty shelf prints `No featured books`.
+The [featured command](bin/featured.kin) uses `Sqlite::liveAll<ShelfEntry>` to list up to 100 committed books in shelf order. Each run sees a fresh snapshot, so the example below shows `1. Pride & Prejudice (5/5)` before the swap and `2. The Secret Garden (unrated)` afterward. An empty shelf prints `No featured books`.
 
-The command and the [HTTPS startup snapshot](bin/server.kin) use `Query::table('books')->where('featured', 1)->orderBy('position')`. Kin checks the filter, sort key and row fields against the [catalog migrations](database/migrations/catalog) at compile time. The filter uses `1` because `featured` is an integer. `ShelfEntry` selects position and title, while `CatalogBook` selects only the title. Keep the migration files available when building either program.
+`leftJoin` keeps books without ratings. The final `select` maps `books.position`, `books.title` and `book_ratings.stars` to `ShelfEntry`. Its `stars` field is nullable even though every stored rating requires a value. Kin checks the foreign key and fields against the [catalog migrations](database/migrations/catalog) at compile time. The [HTTPS startup snapshot](bin/server.kin) still reads only titles from `books`.
 
 Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change rows, but SQLite may need write access for locking and shared memory. Use the HTTPS server’s standalone snapshot when the files must be read-only.
 
-The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It runs two `Query::table` reads in one `Sqlite::readTransaction`: one for featured books and one for books available to feature. Both see the same committed shelf, even if another process swaps books between queries. If either section exceeds 100 books, the command exits 1 without printing a partial report.
+The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It lists featured and available books, then uses `join` to show only available books with at least four stars, highest rating first and shelf position first within ties. All three reads share one `Sqlite::readTransaction`, so they see the same committed shelf even if another process swaps books between queries. If any section exceeds 100 books, the command exits 1 without printing a partial report.
+
+Both commands need `book_ratings` from migration 3. `kin permissions` shows the join kind and both keys, `books.position` and `book_ratings.book_position`. Neither join needs an extra grant.
 
 The [swap-feature command](bin/swap-feature.kin) takes a featured title and its replacement. Both updates share one `Sqlite::transaction` with `maxChanges: 2`, including cascades. Each must match exactly one book. If the replacement is missing or already featured, the first book stays featured. Only the outer `Ok` confirms the swap.
 
@@ -151,6 +153,7 @@ kin build bin/feature.kin
   ./build/shelf-report "$live" --allow-sqlite-read-scope=catalog
   # Featured (1): The Secret Garden
   # Available (1): Pride & Prejudice
+  # Available with 4+ stars (1): Pride & Prejudice
   ./build/feature "$grant" -- 'Pride & Prejudice'
   ./build/feature "$grant" -- 'Pride & Prejudice'
 )

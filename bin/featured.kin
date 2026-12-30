@@ -8,11 +8,16 @@ use Kin\IO\Stderr;
 {
     public Int $position;
     public String $title;
+    public ?Int $stars;
 }
 
 #[Effects(Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
 (?List<ShelfEntry>, String) $result = match (Sqlite::liveAll<ShelfEntry>('catalog',
-    Query::table('books')->where('featured', 1)->orderBy('position'), maxRows: 100)) {
+    Query::table('books')
+        ->leftJoin('book_ratings', 'books.position', 'book_ratings.book_position')
+        ->where('books.featured', 1)->orderBy('books.position')
+        ->select(position: 'books.position', title: 'books.title', stars: 'book_ratings.stars'),
+    maxRows: 100)) {
     Ok($rows) => ($rows, ''),
     Err(SqliteLiveFailure::Busy) => (null, 'Catalog is busy'),
     Err(SqliteLiveFailure::Read($error)) => (null, 'Cannot read the featured shelf'),
@@ -24,5 +29,10 @@ if ($books == null) {
 }
 if ($books->isEmpty()) { echo "No featured books\n"; }
 foreach ($books as $book) {
-    echo "{$book->position}. {$book->title}\n";
+    $stars = $book->stars;
+    if ($stars == null) {
+        echo "{$book->position}. {$book->title} (unrated)\n";
+    } else {
+        echo "{$book->position}. {$book->title} ({$stars}/5)\n";
+    }
 }
