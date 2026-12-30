@@ -253,7 +253,7 @@ The [signed feed](bin/signed-feed.kin) serves two featured books per page. Follo
 
 **A signature does not hide the position or grant access.** The feed is public and reapplies the featured filter on every page. Links have no expiry. Reusing a key keeps bookmarks valid across restarts; this example generates a fresh key on each run. The key is separate from the TLS identity and never goes in the URL or command arguments.
 
-Use the [development TLS precautions below](#try-the-same-routes-over-loopback-https). Run this example on Linux without shell tracing. It creates a disposable catalog and adds two featured books so the first page has a next link.
+Follow the [Blood package setup and TLS precautions below](#try-the-same-routes-over-loopback-https). Run this example on Linux without shell tracing. It creates a disposable catalog and adds two featured books so the first page has a next link.
 
 ```sh
 kin permissions bin/signed-feed.kin
@@ -344,7 +344,16 @@ python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SEL
 
 The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate. Kin checks the query against the migrations at build time, so the snapshot must supply the matching `books` columns at runtime. It needs no migration ledger.
 
-With Blood 0.0.28, run `blood pkg add http --dry-run` and `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout, where `package.blood` lives. The HTTP dry run may report that adding the dependency requires approval. It still populates the cache for Kin’s frozen build. Return to Routes for the commands below.
+With Blood 0.0.28, run these commands once from the **Kin compiler checkout root**, where `package.blood` and `package.lock` live. Run each command separately. `blood pkg fetch` caches the pinned crypto packages and native AWS-LC archive. The dry runs cache SQLite, HTTP and HTTPS dependencies for Kin’s frozen builds.
+
+```sh
+blood pkg fetch
+blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run
+blood pkg add http --dry-run
+blood pkg add tls.awslc --dry-run
+```
+
+Expect exit 0 from `fetch` and the `bsqlite` dry run. The `http` and `tls.awslc` dry runs each exit 3 with `authority approval required` **after caching the sources**. Leave the compiler manifest unchanged. Return to the **Routes checkout root** for the `kin` commands below.
 
 `Sqlite::all<CatalogBook>` selects up to 100 featured titles in shelf order. The listener shares those titles as immutable `state:`. Restart to load a new snapshot. A missing `catalog` grant exits 2; a query error, invalid title type or more than 100 featured rows exits 1. Requests never query the database or save progress to it. The [offline handler](src/Http/Books.kin) uses built-in titles and needs no database.
 
