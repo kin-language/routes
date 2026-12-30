@@ -90,7 +90,7 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON
 
 ## Create a disposable WAL catalog
 
-The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.27, run `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
+The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.28, run `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
 
 ```sh
 kin migrate plan catalog
@@ -199,7 +199,7 @@ Each request sees committed data without restarting. A busy reader returns 503. 
 
 The [editor](bin/feature-server.kin) features one book, records its title in `feature_history` and checks the pending change before committing. Only `POST /featured` (`books.feature`) gets the writer through `dispatchWrite`. All three HTTP database grants must name that exact route. They authorize a write attempt, a transaction and a read on the writer’s connection. `Effect::HttpSqliteTransactionRead` requires its own grant even if the app already has CLI or independent HTTP read access.
 
-Use `catalog` for the writer and all four database grants. Kin checks the transaction’s `Query::table` read against `database/migrations/catalog`. The `UPDATE` and `INSERT` still use literal SQL.
+Use `catalog` for the writer and all four database grants. Kin checks both `Query::table` writes and the verification read against `database/migrations/catalog`. The history insert supplies only `title`, so SQLite assigns the ID and uses the catalog’s `featured` default for `event_type`.
 
 The conditional `UPDATE` must match exactly one unfeatured book. Zero or two matches return 409 and leave the shelf unchanged. After the history `INSERT`, `$tx->one<BookState>` looks up the title and checks that `featured` is `1`. If another book with that title was already featured, the read finds two rows. The editor returns 500 and rolls back both the update and the history entry.
 
@@ -244,13 +244,13 @@ python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SEL
 
 The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate. Kin checks the query against the migrations at build time, so the snapshot must supply the matching `books` columns at runtime. It needs no migration ledger.
 
-With Blood 0.0.27, run `blood pkg add http --dry-run` and `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout, where `package.blood` lives. The HTTP dry run may report that adding the dependency requires approval. It still populates the cache for Kin’s frozen build. Return to Routes for the commands below.
+With Blood 0.0.28, run `blood pkg add http --dry-run` and `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout, where `package.blood` lives. The HTTP dry run may report that adding the dependency requires approval. It still populates the cache for Kin’s frozen build. Return to Routes for the commands below.
 
 `Sqlite::all<CatalogBook>` selects up to 100 featured titles in shelf order. The listener shares those titles as immutable `state:`. Restart to load a new snapshot. A missing `catalog` grant exits 2; a query error, invalid title type or more than 100 featured rows exits 1. Requests never query the database or save progress to it. The [offline handler](src/Http/Books.kin) uses built-in titles and needs no database.
 
 With `maxConnections: 4` and `maxHandlers: 2`, the listener can serve two readers in parallel. Requests for the same live session run one at a time, including reads. One more request for that session can wait up to a second. If the queue is full or the wait expires, Kin returns 503 and closes the connection without running that request.
 
-**Development only.** Blood 0.0.27's TLS implementation is pre-alpha and unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
+**Development only.** Blood 0.0.28's TLS implementation is pre-alpha and unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
 
 ```sh
 kin permissions bin/server.kin

@@ -22,7 +22,7 @@ use Kin\Http\Server;
 enum FeatureFailure { case NotAvailable; case NotRecorded; }
 
 #[Effects(Effect::SqliteWrite, Effect::HttpSqliteWrite, Effect::HttpSqliteWriteScope, Effect::HttpSqliteTransactionRead)]
-function feature(Request $request, RouteMatch<Bool> $hit, SqliteWriter $db): Result<Response, HttpFailure>
+function feature(Request $request, RouteMatch<Int> $hit, SqliteWriter $db): Result<Response, HttpFailure>
 {
     ?BookInput $book = match ($request->json<BookInput>()) {
         Ok($value) => $value,
@@ -34,10 +34,10 @@ function feature(Request $request, RouteMatch<Bool> $hit, SqliteWriter $db): Res
     $title = $book->title;
     $featured = $hit->action;
     $result = $db->transaction<Int, FeatureFailure>(fn ($tx) {
-        $changed = $tx->execute('UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
-            [$featured, $title, false])?;
+        $changed = $tx->execute(Query::table('books')
+            ->where('title', $title)->where('featured', 0)->update(featured: $featured))?;
         if ($changed != 1) { return Err(RequestTransactionFailure::Aborted(FeatureFailure::NotAvailable)); }
-        $recorded = $tx->execute('INSERT INTO feature_history (title) VALUES (?)', [$title])?;
+        $recorded = $tx->execute(Query::table('feature_history')->insert(title: $title))?;
         if ($recorded != 1) { return Err(RequestTransactionFailure::Aborted(FeatureFailure::NotRecorded)); }
         $state = $tx->one<BookState>(Query::table('books')->where('title', $title))?;
         if (match ($state) { Some($row) => $row->featured != 1, None => true }) {
@@ -67,13 +67,13 @@ function feature(Request $request, RouteMatch<Bool> $hit, SqliteWriter $db): Res
 }
 
 #[Effects(Effect::SqliteWrite, Effect::HttpSqliteWrite, Effect::HttpSqliteWriteScope, Effect::HttpSqliteTransactionRead)]
-function handle(Request $request, Router<Bool> $router, SqliteWriteRoute $route): Result<Response, HttpFailure>
+function handle(Request $request, Router<Int> $router, SqliteWriteRoute $route): Result<Response, HttpFailure>
 {
     return $router->dispatchWrite($request, $route, feature(...), middleware: []);
 }
 
 #[Effects(Effect::HttpsListen, Effect::SqliteWrite, Effect::HttpSqliteWrite, Effect::HttpSqliteWriteScope, Effect::HttpSqliteTransactionRead)]
-return match (Router::create([new Route(Method::Post, '/featured', true, name: 'books.feature')])) {
+return match (Router::create([new Route(Method::Post, '/featured', 1, name: 'books.feature')])) {
     Err($error) => ExitStatus::Failure,
     Ok($router) => match (Server::serveHttps(handle(...), router: $router,
         writer: 'catalog', writeRoute: 'books.feature', listen: '127.0.0.1:18082', identity: 'routes',
