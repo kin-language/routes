@@ -1,5 +1,6 @@
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
 use Kin\Database\Sqlite;
 use Kin\Database\SqliteWriteFailure;
 use Kin\IO\Stderr;
@@ -8,13 +9,13 @@ use Kin\IO\Stderr;
 readonly $args = Args::all();
 readonly $title = $args[0] ?? '';
 if ($args->count() != 1 || $title == '') {
-    Stderr::write("Usage: feature --allow-sqlite-write=editor=PATH -- TITLE\n");
+    Stderr::write("Usage: feature --allow-sqlite-write=catalog=PATH -- TITLE\n");
     return ExitStatus::Usage;
 }
 
-readonly ($ok, $message) = match (Sqlite::execute('editor',
-    'UPDATE books SET featured = ? WHERE title = ? AND featured = ?',
-    [true, $title, false], maxChanges: 1)) {
+readonly ($ok, $message) = match (Sqlite::execute('catalog',
+    Query::table('books')->where('title', $title)->where('featured', 0)->update(featured: 1),
+    maxChanges: 1)) {
     Ok($count) => (true, "Books newly featured: {$count}\n"),
     Err(SqliteWriteFailure::TooManyChanges) => (false, "More than one change required; update rolled back\n"),
     Err(SqliteWriteFailure::Busy) => (false, "Catalog is busy\n"),

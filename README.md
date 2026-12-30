@@ -90,7 +90,7 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON
 
 ## Create a disposable WAL catalog
 
-The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.26, run `blood pkg add bsqlite --caps Clock,Fs,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
+The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.27, run `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
 
 ```sh
 kin migrate plan catalog
@@ -122,9 +122,9 @@ The [swap-feature command](bin/swap-feature.kin) takes a featured title and its 
 
 The swap mixes literal `UPDATE` statements with migration-checked `Query::table` reads on the same connection. Before committing, `$tx->one<FeaturedBook>` checks that the replacement is now featured and `$tx->all<FeaturedBook>` reads the updated shelf in position order. An ambiguous replacement or more than 100 featured rows rolls back both changes.
 
-The swap names its transaction `catalog` so Kin checks the reads against `database/migrations/catalog` at build time. Both runtime grants must match that name. The write grant supplies the file path. `--allow-sqlite-transaction-read=catalog` authorizes the reads and takes no path. The write-only `feature` command still uses `editor`.
+`feature` and `swap-feature` use `--allow-sqlite-write=catalog=PATH`. Only `swap-feature` also needs `--allow-sqlite-transaction-read=catalog` to read pending changes.
 
-The example swaps *Pride & Prejudice* for *The Secret Garden* and prints `Books updated: 2` and `Featured: The Secret Garden` after commit. Then the write-only [feature command](bin/feature.kin) adds *Pride & Prejudice* back with a single `UPDATE` and `maxChanges: 1`. It prints `Books newly featured: 1`, then `Books newly featured: 0` on repeat.
+The example swaps *Pride & Prejudice* for *The Secret Garden* and prints `Books updated: 2` and `Featured: The Secret Garden` after commit. The write-only [feature command](bin/feature.kin) adds *Pride & Prejudice* back with `Query::table('books')->where('title', $title)->where('featured', 0)->update(featured: 1)`. Kin checks both filters and the assignment against the catalog migrations. The command prints `Books newly featured: 1`, then `Books newly featured: 0` on repeat. If two unfeatured books share the title, `maxChanges: 1` rolls back the update.
 
 Complete the [catalog setup](#create-a-disposable-wal-catalog) first, then run:
 
@@ -143,14 +143,14 @@ kin build bin/feature.kin
   trap 'rm -f "$editor/books.db" "$editor/books.db-wal" "$editor/books.db-shm"; rmdir "$editor"' EXIT
   python3 examples/new-catalog.py "$editor"
   live="--allow-sqlite-live-read=catalog=$editor/books.db"
+  grant="--allow-sqlite-write=catalog=$editor/books.db"
   ./build/featured "$live"
-  ./build/swap-feature --allow-sqlite-write="catalog=$editor/books.db" --allow-sqlite-transaction-read=catalog \
+  ./build/swap-feature "$grant" --allow-sqlite-transaction-read=catalog \
     -- 'Pride & Prejudice' 'The Secret Garden'
   ./build/featured "$live"
   ./build/shelf-report "$live" --allow-sqlite-read-scope=catalog
   # Featured (1): The Secret Garden
   # Available (1): Pride & Prejudice
-  grant="--allow-sqlite-write=editor=$editor/books.db"
   ./build/feature "$grant" -- 'Pride & Prejudice'
   ./build/feature "$grant" -- 'Pride & Prejudice'
 )
@@ -244,13 +244,13 @@ python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SEL
 
 The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate. Kin checks the query against the migrations at build time, so the snapshot must supply the matching `books` columns at runtime. It needs no migration ledger.
 
-With Blood 0.0.26, run `blood pkg add http --dry-run` and `blood pkg add bsqlite --dry-run --caps Clock,Fs,Stdio` from the Kin compiler checkout, where `package.blood` lives. The HTTP dry run may report that adding the dependency requires approval. It still populates the cache for Kin’s frozen build. Return to Routes for the commands below.
+With Blood 0.0.27, run `blood pkg add http --dry-run` and `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout, where `package.blood` lives. The HTTP dry run may report that adding the dependency requires approval. It still populates the cache for Kin’s frozen build. Return to Routes for the commands below.
 
 `Sqlite::all<CatalogBook>` selects up to 100 featured titles in shelf order. The listener shares those titles as immutable `state:`. Restart to load a new snapshot. A missing `catalog` grant exits 2; a query error, invalid title type or more than 100 featured rows exits 1. Requests never query the database or save progress to it. The [offline handler](src/Http/Books.kin) uses built-in titles and needs no database.
 
 With `maxConnections: 4` and `maxHandlers: 2`, the listener can serve two readers in parallel. Requests for the same live session run one at a time, including reads. One more request for that session can wait up to a second. If the queue is full or the wait expires, Kin returns 503 and closes the connection without running that request.
 
-**Development only.** Blood 0.0.26's TLS implementation is pre-alpha and unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
+**Development only.** Blood 0.0.27's TLS implementation is pre-alpha and unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
 
 ```sh
 kin permissions bin/server.kin
