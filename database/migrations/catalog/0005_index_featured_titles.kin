@@ -1,0 +1,5 @@
+use Kin\Database\Schema;
+
+return [
+    Schema::index('books', 'books_featured_titles', [Schema::desc('featured'), 'title', 'position']),
+];

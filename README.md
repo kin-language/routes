@@ -102,10 +102,12 @@ A unique index allows at most one rating per book. `stars` must be an integer fr
 
 The [fourth migration](database/migrations/catalog/0004_add_event_type.kin) adds `event_type` to `feature_history`. Existing entries and new rows that omit the column read as `featured`. The HTTPS editor still inserts just the title. An explicit `NULL` fails because the column is required.
 
+The [fifth migration](database/migrations/catalog/0005_index_featured_titles.kin) adds `books_featured_titles` on `featured DESC, title ASC, position ASC`. `Schema::desc('featured')` puts featured books first in the index. Within `featured = 1`, the remaining keys match `/shelf/titles` in order, including the position tie-breaker. The query still orders both keys explicitly.
+
 The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
 
-1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all four migrations as `pending`.
-2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all four as `applied`. The servers and shelf commands never get this grant.
+1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all five migrations as `pending`.
+2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all five as `applied`. The servers and shelf commands never get this grant.
 3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets five stars and *The Secret Garden* starts unrated.
 
 ## Edit the featured shelf offline
