@@ -180,6 +180,8 @@ The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to qu
 
 `GET /shelf/titles` orders the same books by title in binary UTF-8 order, then by ascending `position`. Its `next` is `null` or a JSON object such as `{"position":7,"title":"Twin"}`. Send the whole object as a percent-encoded `after` parameter. The server rebuilds a `Cursor<String>` from the title and position, so the next page includes later copies of *Twin* before moving to the next title.
 
+For the last page of either route, start with `?before=null`. The server passes `before: null` to `livePage` and returns `items` and `previous`. Send `previous` back as `before` to get the nearest 25 books strictly before that cursor. Stop when `previous` is `null`. Pages arrive from last to first, but the books on each page stay in ascending order. Combining `before` and `after` returns 400.
+
 `position` is the projected `Schema::id` from the first migration. Both routes reapply the featured filter to a fresh snapshot. Changes behind the cursor can be missed, and renaming a book between title pages can skip or repeat it. `kin permissions` shows a maximum of 26 rows because Kin checks one extra row to decide whether another page exists. Neither cursor needs a new grant.
 
 `GET /report/{title}` returns the selected featured book as `book` and the remaining featured books in shelf order as `others`. Both queries run inside one `$db->readTransaction`, so a concurrent swap cannot mix two revisions. Missing and unfeatured titles return 404.
@@ -208,6 +210,7 @@ base=http://127.0.0.1:18081
 curl -i "$base/health"                       # 204, no query
 curl -i "$base/shelf"                        # 200, items and next
 curl -i "$base/shelf/titles"                 # 200, title order with position as the tie-breaker
+curl -i "$base/shelf/titles?before=null"     # 200, last page and previous
 curl -i "$base/featured"                     # 200, up to 100 books in position order
 curl -i "$base/featured/Pride%20%26%20Prejudice"  # 200, one book
 curl -i "$base/report/Pride%20%26%20Prejudice"    # 200, book and an empty others list
@@ -215,22 +218,24 @@ curl -i "$base/featured/The%20Secret%20Garden"   # 404, not featured
 curl -i -X POST "$base/featured"             # 405, Allow: GET, HEAD
 ```
 
-To follow every page, send `next` back unchanged. Use `/shelf/titles` for title order or `/shelf` for position order. Encode spaces as `%20` because the server treats `+` as a literal plus sign.
+To follow every page, send `next` back unchanged. Set `backward = True` to start at the end and follow `previous` instead. Use `/shelf/titles` for title order or `/shelf` for position order. Encode spaces as `%20` because the server treats `+` as a literal plus sign.
 
 ```sh
 python3 - <<'PY'
 import json, urllib.parse, urllib.request
 url = 'http://127.0.0.1:18081/shelf/titles'
-after = None
+backward = False
+parameter, link = ('before', 'previous') if backward else ('after', 'next')
+query = '?before=null' if backward else ''
 while True:
-    query = '' if after is None else '?after=' + urllib.parse.quote(json.dumps(after), safe='')
     with urllib.request.urlopen(url + query) as response:
         page = json.load(response)
     for book in page['items']:
         print(book['position'], book['title'])
-    after = page['next']
-    if after is None:
+    cursor = page[link]
+    if cursor is None:
         break
+    query = '?' + parameter + '=' + urllib.parse.quote(json.dumps(cursor), safe='')
 PY
 ```
 

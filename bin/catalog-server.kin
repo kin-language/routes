@@ -39,6 +39,18 @@ use Kin\Http\Server;
     public ?FeaturedBook $next;
 }
 
+#[Json] #[Record] final class PreviousShelfPage
+{
+    public List<FeaturedBook> $items;
+    public ?Int $previous;
+}
+
+#[Json] #[Record] final class PreviousTitlePage
+{
+    public List<FeaturedBook> $items;
+    public ?FeaturedBook $previous;
+}
+
 enum Action { case Health; case Shelf; case Page; case Titles; case Book; case Report; }
 
 #[Effects(Effect::SqliteLiveRead, Effect::HttpSqliteReadScope)]
@@ -49,11 +61,15 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
         ?List<QueryField> $fields = match ($request->query()) { Ok($query) => $query->fields(), Err($error) => null };
         if ($fields == null) { return Response::empty(400); }
         ?String $raw = null;
+        $backward = false;
         foreach ($fields as $field) {
-            if ($field->name != 'after' || $raw != null) { return Response::empty(400); }
+            if ($raw != null) { return Response::empty(400); }
+            $backward = $field->name == 'before';
+            if (!$backward && $field->name != 'after') { return Response::empty(400); }
             $raw = $field->value;
             if ($raw == null) { return Response::empty(400); }
         }
+        if ($backward && ($raw ?? '') == 'null') { $raw = null; }
         if ($hit->action == Action::Titles) {
             ?Cursor<String> $cursor = null;
             if ($raw != null) {
@@ -63,6 +79,14 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
                 };
                 if ($cursor == null) { return Response::empty(400); }
             }
+            if ($backward) {
+                return match ($db->livePage<FeaturedBook>(Query::table('books')->where('featured', 1)
+                    ->orderBy('title')->orderBy('position'), size: 25, before: $cursor)) {
+                    Ok($page) => Response::json(new PreviousTitlePage($page->items, titleCursor($page->previous))),
+                    Err(RequestReadFailure::Busy) => Response::empty(503),
+                    Err($error) => Response::empty(500),
+                };
+            }
             $result = $db->livePage<FeaturedBook>(Query::table('books')->where('featured', 1)
                 ->orderBy('title')->orderBy('position'), size: 25, after: $cursor);
             return match ($result) {
@@ -71,13 +95,21 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
                 Err($error) => Response::empty(500),
             };
         }
-        ?Int $after = null;
+        ?Int $position = null;
         if ($raw != null) {
-            $after = match (Json::decode<Int>($raw)) { Ok($id) => $id, Err($error) => null };
-            if ($after == null) { return Response::empty(400); }
+            $position = match (Json::decode<Int>($raw)) { Ok($id) => $id, Err($error) => null };
+            if ($position == null) { return Response::empty(400); }
+        }
+        if ($backward) {
+            return match ($db->livePage<FeaturedBook>(
+                Query::table('books')->where('featured', 1)->orderBy('position'), size: 25, before: $position)) {
+                Ok($page) => Response::json(new PreviousShelfPage($page->items, $page->previous)),
+                Err(RequestReadFailure::Busy) => Response::empty(503),
+                Err($error) => Response::empty(500),
+            };
         }
         return match ($db->livePage<FeaturedBook>(
-            Query::table('books')->where('featured', 1)->orderBy('position'), size: 25, after: $after)) {
+            Query::table('books')->where('featured', 1)->orderBy('position'), size: 25, after: $position)) {
             Ok($page) => Response::json(new ShelfPage($page->items, $page->next)),
             Err(RequestReadFailure::Busy) => Response::empty(503),
             Err($error) => Response::empty(500),
