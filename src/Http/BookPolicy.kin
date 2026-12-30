@@ -6,10 +6,9 @@ use Kin\Http\Middleware;
 use Kin\Http\Request;
 use Kin\Http\Response;
 
+#[Record]
 final class BookPolicy implements Middleware
 {
-    public function __construct(private readonly Bool $session = false) {}
-
     public function before(Request $request): Result<?Response, HttpFailure>
     {
         if ($request->method == Method::Patch) {
@@ -20,7 +19,6 @@ final class BookPolicy implements Middleware
 
     public function after(Response $response): Result<Response, HttpFailure>
     {
-        if ($this->session) { return Ok($response); }
         return $response->withHeader('Cache-Control', 'no-store');
     }
 }

@@ -176,7 +176,16 @@ If a statement fails, Kin rolls back the transaction even if the closure handles
 
 The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](#create-a-disposable-wal-catalog) on each matching book request. Kin checks the `Query::table` reads against the `catalog` migrations at build time. `liveOne` and `liveAll` return only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
 
-The catalog and [signed feed](bin/signed-feed.kin) each bind `#[Provide(Middleware::class, BookPolicy::class)]` at startup. Kin supplies a fresh [BookPolicy](src/Http/BookPolicy.kin) to the handler’s trailing `#[Inject] Middleware $policy` on each request, even on a reused connection. The policy adds `Cache-Control: no-store`. Database and cursor handles stay explicit and require their own grants. The [session server](bin/server.kin) passes `new BookPolicy(session: true)` explicitly because Kin handles caching for sessions.
+The catalog and [signed feed](bin/signed-feed.kin) each bind `#[Provide(Middleware::class, BookPolicy::class)]` at startup. Kin supplies a fresh [BookPolicy](src/Http/BookPolicy.kin) to the handler’s trailing `#[Inject] Middleware $policy` on each request, even on a reused connection. The policy adds `Cache-Control: no-store`. Database and cursor handles stay explicit and require their own grants.
+
+The [session server](bin/server.kin) uses the same handler parameter with two bindings:
+
+```php
+#[Provide(Middleware::class, SessionBookPolicy::class)]
+#[Provide(Middleware::class, BookPolicy::class, when: SessionBookPolicy::class)]
+```
+
+The handler receives [SessionBookPolicy](src/Http/SessionBookPolicy.kin). Only its constructor receives `BookPolicy`, so it can reuse the PATCH check without adding a second `Cache-Control` header. Kin sets that header on every session response.
 
 `GET /shelf` pages through featured books even when `/featured` exceeds its 100-book limit. Start without a cursor. `$db->livePage` returns up to 25 `items` in ascending `position` order. Pass the response’s `next` integer as `?after=` to resume strictly after that position. Stop when `next` is `null`, even on a full page. Zero and negative positions are valid. Invalid, repeated or unknown parameters return 400.
 

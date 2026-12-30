@@ -1,0 +1,22 @@
+namespace App\Http;
+
+use Kin\Http\HttpFailure;
+use Kin\Http\Middleware;
+use Kin\Http\Request;
+use Kin\Http\Response;
+
+final class SessionBookPolicy implements Middleware
+{
+    public function __construct(private readonly Middleware $books) {}
+
+    public function before(Request $request): Result<?Response, HttpFailure>
+    {
+        return $this->books->before($request);
+    }
+
+    public function after(Response $response): Result<Response, HttpFailure>
+    {
+        // The session listener sets Cache-Control on every response.
+        return Ok($response);
+    }
+}
