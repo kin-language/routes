@@ -116,7 +116,9 @@ The [featured command](bin/featured.kin) uses `Sqlite::liveAll<ShelfEntry>` to l
 
 Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change rows, but SQLite may need write access for locking and shared memory. Use the HTTPS server’s standalone snapshot when the files must be read-only.
 
-The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It lists featured and available books, then uses `join` to show only available books with at least four stars, highest rating first and shelf position first within ties. All three reads share one `Sqlite::readTransaction`, so they see the same committed shelf even if another process swaps books between queries. If any section exceeds 100 books, the command exits 1 without printing a partial report.
+The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It lists featured and available books, then uses `join` to show available books with at least four stars, highest rating first and shelf position first within ties. If any list exceeds 100 books, the command exits 1 without printing a partial report.
+
+The last line counts available books that still need a rating. `$tx->scalar` uses `leftJoin` and `whereNull('book_ratings.book_position')` to keep only books with no matching rating. `count()` counts those rows, including books with duplicate titles. Counting the missing column instead would always give zero. All four reads share one `Sqlite::readTransaction`, so the count and lists see the same committed shelf.
 
 Both commands need `book_ratings` from migration 3. `kin permissions` shows the join kind and both keys, `books.position` and `book_ratings.book_position`. Neither join needs an extra grant.
 
@@ -154,6 +156,7 @@ kin build bin/feature.kin
   # Featured (1): The Secret Garden
   # Available (1): Pride & Prejudice
   # Available with 4+ stars (1): Pride & Prejudice
+  # Available without ratings: 0
   ./build/feature "$grant" -- 'Pride & Prejudice'
   ./build/feature "$grant" -- 'Pride & Prejudice'
 )

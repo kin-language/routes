@@ -14,6 +14,7 @@ use Kin\IO\Stderr;
     public List<Book> $featured;
     public List<Book> $available;
     public List<Book> $picks;
+    public Int $unrated;
 }
 
 function section(String $label, List<Book> $books): String
@@ -35,12 +36,16 @@ $report = Sqlite::readTransaction<ShelfReport, String>('catalog', fn ($tx) {
         ->where('books.featured', 0)->where('book_ratings.stars', '>=', 4)
         ->orderByDesc('book_ratings.stars')->orderBy('books.position')
         ->select(title: 'books.title'), maxRows: 100)?;
-    return Ok(new ShelfReport($featured, $available, $picks));
+    $unrated = $tx->scalar(Query::table('books')
+        ->leftJoin('book_ratings', 'books.position', 'book_ratings.book_position')
+        ->where('books.featured', 0)->whereNull('book_ratings.book_position')->count())?;
+    return Ok(new ShelfReport($featured, $available, $picks, $unrated));
 });
 
 readonly ($ok, $message) = match ($report) {
     Ok($shelf) => (true, section('Featured', $shelf->featured) . section('Available', $shelf->available)
-        . section('Available with 4+ stars', $shelf->picks)),
+        . section('Available with 4+ stars', $shelf->picks)
+        . "Available without ratings: {$shelf->unrated}\n"),
     Err(ReadTransactionFailure::Aborted($reason)) => (false, $reason),
     Err(ReadTransactionFailure::Busy) => (false, 'Catalog is busy'),
     Err(ReadTransactionFailure::Read($error)) => (false, 'Cannot read the shelf report'),
