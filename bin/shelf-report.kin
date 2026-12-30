@@ -9,11 +9,18 @@ use Kin\IO\Stderr;
     public String $title;
 }
 
+#[Row] #[Record] final class RatingGroup
+{
+    public Int $stars;
+    public Int $books;
+}
+
 #[Record] final class ShelfReport
 {
     public List<Book> $featured;
     public List<Book> $available;
     public List<Book> $picks;
+    public List<RatingGroup> $ratings;
     public Int $unrated;
 }
 
@@ -36,15 +43,25 @@ $report = Sqlite::readTransaction<ShelfReport, String>('catalog', fn ($tx) {
         ->where('books.featured', 0)->where('book_ratings.stars', '>=', 4)
         ->orderByDesc('book_ratings.stars')->orderBy('books.position')
         ->select(title: 'books.title'), maxRows: 100)?;
+    $ratings = $tx->all<RatingGroup>(Query::table('books')
+        ->join('book_ratings', 'books.position', 'book_ratings.book_position')
+        ->where('books.featured', 0)
+        ->groupBy(stars: 'book_ratings.stars')
+        ->select(books: Query::count())
+        ->orderByDesc('books'), maxRows: 5)?;
     $unrated = $tx->scalar(Query::table('books')
         ->leftJoin('book_ratings', 'books.position', 'book_ratings.book_position')
         ->where('books.featured', 0)->whereNull('book_ratings.book_position')->count())?;
-    return Ok(new ShelfReport($featured, $available, $picks, $unrated));
+    return Ok(new ShelfReport($featured, $available, $picks, $ratings, $unrated));
 });
 
 readonly ($ok, $message) = match ($report) {
     Ok($shelf) => (true, section('Featured', $shelf->featured) . section('Available', $shelf->available)
         . section('Available with 4+ stars', $shelf->picks)
+        . "Available by rating: " . match ($shelf->ratings->isEmpty()) {
+            true => 'none',
+            false => $shelf->ratings->map(fn ($group) => "{$group->stars}/5: {$group->books}")->join(', '),
+        } . "\n"
         . "Available without ratings: {$shelf->unrated}\n"),
     Err(ReadTransactionFailure::Aborted($reason)) => (false, $reason),
     Err(ReadTransactionFailure::Busy) => (false, 'Catalog is busy'),

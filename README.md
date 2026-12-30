@@ -118,7 +118,9 @@ Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change
 
 The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It lists featured and available books, then uses `join` to show available books with at least four stars, highest rating first and shelf position first within ties. If any list exceeds 100 books, the command exits 1 without printing a partial report.
 
-The last line counts available books that still need a rating. `$tx->scalar` uses `leftJoin` and `whereNull('book_ratings.book_position')` to keep only books with no matching rating. `count()` counts those rows, including books with duplicate titles. Counting the missing column instead would always give zero. All four reads share one `Sqlite::readTransaction`, so the count and lists see the same committed shelf.
+`Available by rating` groups rated, available books by stars and counts books in each group. For example, `5/5: 3, 2/5: 1, 4/5: 1` means three five-star books and one each at two and four stars. `orderByDesc('books')` puts the largest groups first. Kin breaks ties by ascending star value. `maxRows: 5` limits groups, not books, because the catalog allows ratings from 1 to 5. With no rated books available, the line shows `none`.
+
+The last line counts available books that still need a rating. `$tx->scalar` uses `leftJoin` and `whereNull('book_ratings.book_position')` to keep only books with no matching rating. `count()` counts those rows, including books with duplicate titles. Counting the missing column instead would always give zero. All five reads share one `Sqlite::readTransaction`, so the counts and lists see the same committed shelf.
 
 Both commands need `book_ratings` from migration 3. `kin permissions` shows the join kind and both keys, `books.position` and `book_ratings.book_position`. Neither join needs an extra grant.
 
@@ -156,6 +158,7 @@ kin build bin/feature.kin
   # Featured (1): The Secret Garden
   # Available (1): Pride & Prejudice
   # Available with 4+ stars (1): Pride & Prejudice
+  # Available by rating: 5/5: 1
   # Available without ratings: 0
   ./build/feature "$grant" -- 'Pride & Prejudice'
   ./build/feature "$grant" -- 'Pride & Prejudice'
