@@ -1,0 +1,41 @@
+use App\Http\Books;
+use App\Http\DenyBookPatch;
+use App\Http\ReadingProgress;
+use App\Http\SessionBookPolicy;
+use App\Http\Shelf;
+use Kin\Cli\ExitStatus;
+use Kin\Http\HttpFailure;
+use Kin\Http\Middleware;
+use Kin\Http\Request;
+use Kin\Http\Router;
+use Kin\Http\Server;
+use Kin\Http\ServerFailure;
+use Kin\Http\Session;
+use Kin\Http\SessionReply;
+use function App\Http\respond;
+
+#[Pure]
+function dispatch(Request $request, Router<String> $router, List<String> $catalog, Session<ReadingProgress> $session,
+    #[Inject] Middleware $policy): Result<SessionReply<ReadingProgress>, HttpFailure>
+{
+    return $router->dispatchSessionWith<ReadingProgress, List<String>>($request, $catalog,
+        fn ($req, $hit, $books) => respond($req, $hit, $books, $session), middleware: [$policy]);
+}
+
+#[Provide(Middleware::class, SessionBookPolicy::class)]
+#[Provide(Middleware::class, DenyBookPatch::class, when: SessionBookPolicy::class)]
+#[Effects(Effect::HttpsListen, Effect::Session, Effect::SessionValkey)]
+readonly $table = Books::router(session: true);
+if ($table == null) { return ExitStatus::Failure; }
+return match (Server::serveHttps(dispatch(...), router: $table, state: Shelf::samples(),
+    listen: '127.0.0.1:18080', identity: 'routes', session: 'routes-persistent',
+    valkey: 'rediss://sessions.example.invalid:6379', sessionNamespace: 'routes_demo', sessionVersion: 1,
+    sessionPassword: 'ROUTES_SESSION_PASSWORD', csrfKey: 'ROUTES_SESSION_CSRF_KEY',
+    maxConnections: 4, maxHandlers: 2,
+    maxRequestsPerConnection: 50, idleTimeoutMs: 1500,
+    maxBodyBytes: 4096, handshakeTimeoutMs: 3000, readTimeoutMs: 5000, writeTimeoutMs: 5000,
+    drainTimeoutMs: 5000)) {
+    Ok($served) => ExitStatus::Success,
+    Err(ServerFailure::InvalidIdentity) => ExitStatus::Usage,
+    Err($failure) => ExitStatus::Failure,
+};

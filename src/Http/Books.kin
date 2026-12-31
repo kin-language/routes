@@ -12,7 +12,7 @@ use function App\Routing\demoPaths;
 
 final class Books
 {
-    public static function router(Bool $session = false): ?Router<String>
+    public static function router(Bool $session = false, Bool $preferences = false): ?Router<String>
     {
         MutableList<Route<String>> $routes = [];
         foreach (demoPaths() as $path => $methods) {
@@ -29,9 +29,11 @@ final class Books
         $routes[] = new Route(Method::Post, '/preview/books', 'books.preview', name: 'books.preview');
         $routes[] = new Route(Method::Get, '/shelf', 'books.shelf', name: 'books.shelf');
         $routes[] = new Route(Method::Get, '/shelf/new', 'books.builder', name: 'books.builder');
-        if ($session) {
+        if ($preferences) {
             $routes[] = new Route(Method::Put, '/shelf/bullets', 'books.bullets');
             $routes[] = new Route(Method::Delete, '/shelf/bullets', 'books.numbered');
+        }
+        if ($session) {
             $routes[] = new Route(Method::Get, '/shelf/progress', 'progress.show');
             $routes[] = new Route(Method::Post, '/shelf/progress', 'progress.finish');
             $routes[] = new Route(Method::Put, '/shelf/progress', 'progress.rotate');

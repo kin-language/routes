@@ -1,0 +1,68 @@
+namespace App\Http;
+
+use Kin\Html\FormAction;
+use Kin\Html\Html;
+use Kin\Html\HtmlDocument;
+use Kin\Html\HtmlFailure;
+use Kin\Http\HttpFailure;
+use Kin\Http\LocalUrl;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\RouteMatch;
+use Kin\Http\Session;
+use Kin\Http\SessionReply;
+
+#[Json] #[Record] final class ReadingProgress
+{
+    public Int $finished;
+}
+
+function page(Request $request, Session<ReadingProgress> $session, Int $finished, String $json, LocalUrl $api): Result<HtmlDocument, HtmlFailure>
+{
+    $action = FormAction::sameOrigin($request, $request->url->withoutQuery())?;
+    $content = Html::view('books.progress', finished: $finished, action: $action, csrf: $session->csrf(), json: $json, api: $api)?;
+    $body = Shelf::layout('/shelf/progress/edit', 'Reading progress', $content)?;
+    return Html::document('Reading progress', 'en', $body,
+        description: 'Track finished books, reset the count and explore the reading progress API.');
+}
+
+function respond(Request $request, RouteMatch<String> $hit, List<String> $catalog, Session<ReadingProgress> $session, Bool $bullets = false): Result<SessionReply<ReadingProgress>, HttpFailure>
+{
+    $progress = $session->value() ?? new ReadingProgress(0);
+    if ($hit->action == 'progress.edit') {
+        ?String $json = match (Json::encode($progress)) { Ok($text) => $text, Err($error) => null };
+        ?LocalUrl $api = match (LocalUrl::parse('/shelf/progress')) { Ok($url) => $url, Err($error) => null };
+        if ($json == null || $api == null) { return Ok(SessionReply::Keep(Response::empty(500)?)); }
+        return match (page($request, $session, $progress->finished, $json, $api)) {
+            Ok($doc) => Ok(SessionReply::Keep(Response::html($doc)?)),
+            Err($error) => Ok(SessionReply::Keep(Response::empty(500)?)),
+        };
+    }
+    if ($hit->action == 'progress.submit') {
+        $input = match ($request->form()) { Ok($fields) => $fields->encodeForm(), Err($error) => '' };
+        $redirect = Response::redirect($request, $request->url->withoutQuery())?;
+        if ($input == 'action=finish') {
+            return Ok(SessionReply::Save($redirect, new ReadingProgress($progress->finished + 1)));
+        }
+        if ($input == 'action=reset') { return Ok(SessionReply::Destroy($redirect)); }
+        return Ok(SessionReply::Keep(Response::empty(400)?));
+    }
+    if ($hit->action == 'progress.show') {
+        return Ok(SessionReply::Keep(Response::json($progress)?));
+    }
+    $body = $request->body;
+    if (($hit->action == 'progress.finish' || $hit->action == 'progress.rotate') && $body != null && $body->byteLength() > 0) {
+        return Ok(SessionReply::Keep(Response::empty(400)?));
+    }
+    if ($hit->action == 'progress.finish') {
+        $next = new ReadingProgress($progress->finished + 1);
+        return Ok(SessionReply::Save(Response::json($next)?, $next));
+    }
+    if ($hit->action == 'progress.rotate') {
+        return Ok(SessionReply::Rotate(Response::empty()?, $progress));
+    }
+    if ($hit->action == 'progress.reset') {
+        return Ok(SessionReply::Destroy(Response::empty()?));
+    }
+    return Ok(SessionReply::Keep(Books::render($request, $hit, $catalog, $bullets)?));
+}

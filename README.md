@@ -542,6 +542,29 @@ The listener allows three seconds for a TLS 1.3 handshake. Each connection can s
 
 The listener requires the exact `Host: 127.0.0.1:18080`, caps request bodies at 4,096 bytes and gives reads and writes five seconds each. Other local processes can connect. The HTTPS grants give no outbound or general file access.
 
+## Keep reading progress across HTTPS restarts
+
+The [persistent server](bin/persistent-server.kin) is an opt-in alternative to `bin/server.kin` on the same port. Both use the [reading progress forms and API](src/Http/ReadingProgress.kin). The persistent example uses sample titles and its own `routes-persistent` session cookie. It needs neither SQLite nor the list preference grants. The default server still keeps progress in memory.
+
+Use a **dedicated standalone Valkey primary** with verified TLS and `maxmemory-policy noeviction`. Never share it with the public shelf cache, even through a DNS alias. The default Valkey user must be able to run `CONFIG GET maxmemory-policy`, `ROLE` and `EVAL`. This transport is experimental. An unavailable or evicting store returns 503 with no local fallback. Don't retry a write automatically: it may have committed.
+
+Follow the [Redis package setup](#opt-in-to-shared-caching-with-valkey). Replace `sessions.example.invalid` in the source and grant with the store's DNS name. Supply `ROUTES_SESSION_PASSWORD` and a separate `ROUTES_SESSION_CSRF_KEY` through the host secret manager. The latter must encode 32 random bytes in standard Base64. Only their names appear below.
+
+Stop the default server. Use the [disposable certificate setup](#try-the-same-routes-over-loopback-https) through `chmod 600` and keep `$tls` for both runs. From the Routes root:
+
+```sh
+kin permissions bin/persistent-server.kin
+kin build bin/persistent-server.kin
+./build/persistent-server --allow-https-listen=routes@127.0.0.1:18080 \
+  --allow-tls-chain="routes=$tls/routes.pem" --allow-tls-key="routes=$tls/routes.key" \
+  --allow-session=routes-persistent@127.0.0.1:18080 \
+  --allow-session-valkey=routes-persistent:routes_demo:v1:ROUTES_SESSION_PASSWORD:ROUTES_SESSION_CSRF_KEY@https://127.0.0.1:18080=rediss://sessions.example.invalid:6379
+```
+
+Open `https://127.0.0.1:18080/shelf/progress/edit` in a private profile that trusts the disposable certificate. Mark a book finished. Stop only the app, rerun the listener with the same settings and refresh the page in the same profile. The count should survive. Reset it, restart and check that it stays at zero. Stop the app and remove the disposable identity when finished.
+
+Keep the same origin, session name, namespace, version and CSRF key across compatible replicas. For an incompatible record, drain old replicas and choose a fresh namespace or version. This signs users out. Never reuse a retired namespace after a restore: it could revive logged-out sessions.
+
 ## Inspect an optional HTTPS client
 
 The [client example](bin/client.kin) uses a fixed `GET https://books.example/health` request with no credentials. Building it requires libcurl with HTTPS and asynchronous DNS. These commands inspect the grant and route the request locally without making a network call:
