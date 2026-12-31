@@ -29,7 +29,14 @@ kin build bin/shelf-link.kin
 # https://books.example/shelf?book=Emma%20by%20Jane%20Austen&book=C%2B%2B%20%26%20Tea
 ```
 
-Each book requires a title of 1 to 160 characters. An author is optional, up to 80 characters. Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. Feedback includes field codes only. Undeclared keys, dotted aliases and list indices are rejected.
+Each book requires a title of 1 to 160 characters. An author is optional, up to 80 characters. Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. Feedback includes field codes only.
+
+For one to eight books, use `--indexed` instead of `first` and `next`. Start at zero and leave no gaps. The command orders rows by index and keeps duplicate books. A repeated leaf in the same row is an error, even if one spelling percent-encodes the brackets.
+
+```sh
+./build/shelf-link -- --indexed 'books[2][title]=Emma&books[0][title]=Emma&books[1][title]=C%2B%2B'
+# https://books.example/shelf?book=Emma&book=C%2B%2B&book=Emma
+```
 
 ## Preview a public URL offline
 
@@ -136,7 +143,7 @@ curl -i "$shelf"                 # X-Shelf-Cache: miss
 
 Keep `public-shelf` for local use. The separate [shared listener](bin/shared-shelf.kin) serves the same `GET` and `HEAD` requests on port 18085. Replicas can share the public titles for three seconds. They use `kin:routes_demo_shelf:v1:alphabetical` in Valkey. Choose a distinct cache name per environment and bump `cacheVersion` when the JSON format changes.
 
-To build without a store or password, follow the [Blood package setup](#try-the-same-routes-over-loopback-https), then run `blood pkg add redis --caps Clock,Fs,Net,Random --dry-run` from the Kin compiler root. With Blood 0.0.28 the dry run caches the sources before it exits 3 with `authority approval required`. Leave the manifest unchanged. From the Routes root:
+To build without a store or password, follow the [Blood package setup](#try-the-same-routes-over-loopback-https), then run `blood pkg add redis --caps Clock,Fs,Net,Random --dry-run` from the Kin compiler root. With Blood 0.0.29 the dry run caches the sources before it exits 3 with `authority approval required`. Leave the manifest unchanged. From the Routes root:
 
 ```sh
 kin permissions bin/shared-shelf.kin
@@ -170,7 +177,7 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. The 
 
 ## Create a disposable WAL catalog
 
-The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.28, run `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
+The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.29, run `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
 
 ```sh
 kin migrate plan catalog
@@ -445,7 +452,7 @@ python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SEL
 
 The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate. Kin checks the query against the migrations at build time, so the snapshot must supply the matching `books` columns at runtime. It needs no migration ledger.
 
-With Blood 0.0.28, run these commands once from the **Kin compiler checkout root**, where `package.blood` and `package.lock` live. Run each command separately. `blood pkg fetch` caches the pinned crypto packages and native AWS-LC archive. The dry runs cache SQLite, HTTP and HTTPS dependencies for Kin’s frozen builds.
+With Blood 0.0.29, run these commands once from the **Kin compiler checkout root**, where `package.blood` and `package.lock` live. Run each command separately. `blood pkg fetch` caches the pinned crypto packages and native AWS-LC archive. The dry runs cache SQLite, HTTP and HTTPS dependencies for Kin’s frozen builds.
 
 ```sh
 blood pkg fetch
@@ -460,7 +467,7 @@ Expect exit 0 from `fetch` and the `bsqlite` dry run. The `http` and `tls.awslc`
 
 With `maxConnections: 4` and `maxHandlers: 2`, the listener can serve two readers in parallel. Requests for the same live session run one at a time, including reads. One more request for that session can wait up to a second. If the queue is full or the wait expires, Kin returns 503 and closes the connection without running that request.
 
-**Development only.** Blood 0.0.28's TLS implementation is pre-alpha and unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
+**Development only.** Blood 0.0.29's TLS integration is unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
 
 ```sh
 kin permissions bin/server.kin

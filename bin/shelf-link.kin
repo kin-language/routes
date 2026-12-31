@@ -1,6 +1,7 @@
 use App\Http\Books;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
+use Kin\Http\FieldFailure;
 use Kin\Http\Fields;
 use Kin\Http\FormFeedback;
 use Kin\Http\Query;
@@ -29,20 +30,39 @@ use Kin\IO\Stderr;
     public Option<ShelfBook> $next;
 }
 
+#[Input(strict: true)] #[Record] final class IndexedShelf
+{
+    #[Count(min: 1, max: 8)] public List<ShelfBook> $books;
+}
+
+function readBooks(Fields $fields, Bool $indexed): Result<List<ShelfBook>, List<FieldFailure>>
+{
+    if ($indexed) {
+        $shelf = $fields->validate<IndexedShelf>()?;
+        return Ok($shelf->books);
+    }
+    $list = $fields->validate<ReadingList>()?;
+    return match ($list->next) {
+        Some($next) => Ok([$list->first, $next]),
+        None => Ok([$list->first]),
+    };
+}
+
 #[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
-if ($args->count() != 1) {
-    Stderr::write("Usage: shelf-link -- FORM_BODY\n");
+readonly $indexed = ($args[0] ?? '') == '--indexed';
+if ($args->count() != match ($indexed) { true => 2, false => 1 }) {
+    Stderr::write("Usage: shelf-link -- [--indexed] FORM_BODY\n");
     return ExitStatus::Usage;
 }
-?Fields $fields = match (Query::parseForm($args[0] ?? '')) {
+?Fields $fields = match (Query::parseForm($args->last() ?? '')) {
     Ok($form) => new Fields($form), Err($error) => null,
 };
 if ($fields == null) {
     Stderr::write("Invalid form encoding\n");
     return ExitStatus::Failure;
 }
-(?ReadingList, String) $result = match ($fields->validate<ReadingList>()) {
+(?List<ShelfBook>, String) $result = match (readBooks($fields, $indexed)) {
     Ok($input) => ($input, ''),
     Err($errors) => (null, match (FormFeedback::fromFields('shelf.link', $fields, $errors)) {
         Ok($feedback) => match (Json::encode($feedback->errors)) { Ok($json) => $json, Err($error) => 'Invalid books' },
@@ -54,10 +74,7 @@ if ($list == null) {
     Stderr::write("{$message}\n");
     return ExitStatus::Failure;
 }
-readonly $books = match ($list->next) {
-    Some($next) => [$list->first->field(), $next->field()],
-    None => [$list->first->field()],
-};
+readonly $books = $list->map(fn ($book) => $book->field());
 readonly $router = Books::router();
 ?Url $origin = match (Url::parse('https://books.example')) { Ok($url) => $url, Err($error) => null };
 ?Query $query = match (Query::fromFields($books)) { Ok($q) => $q, Err($error) => null };
