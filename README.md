@@ -19,6 +19,18 @@ books.update: shadowed by /books/latest
 
 `url()` encodes the decoded ID `A+B` once and preserves both query fields in order. For `books.update`, passing `latest` as the ID would target the literal `/books/latest` instead of `/books/{id}`. Kin returns `LinkFailure::Shadowed` before middleware runs. An actual PATCH to that path gets 405 because the literal route only supports GET and HEAD.
 
+## Build a shelf link from nested fields
+
+The offline [shelf-link command](bin/shelf-link.kin) validates a required `first` book and an optional `next` book. It generates a `books.shelf` link with one `book` parameter per title, in reading order regardless of submission order. Use public examples only: the link includes the submitted titles and authors.
+
+```sh
+kin build bin/shelf-link.kin
+./build/shelf-link -- 'next[title]=C%2B%2B+%26+Tea&first[title]=Emma&first[author]=Jane+Austen'
+# https://books.example/shelf?book=Emma%20by%20Jane%20Austen&book=C%2B%2B%20%26%20Tea
+```
+
+Each book requires a title of 1 to 160 characters. An author is optional, up to 80 characters. Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. Feedback includes field codes only. Undeclared keys, dotted aliases and list indices are rejected.
+
 ## Preview a public URL offline
 
 The [url command](bin/url.kin) matches the encoded path against the demo’s GET routes. It makes no network request. Use public examples only: the command prints the full normalized link, including query values and the fragment.

@@ -1,0 +1,69 @@
+use App\Http\Books;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Http\Fields;
+use Kin\Http\FormFeedback;
+use Kin\Http\Query;
+use Kin\Http\QueryField;
+use Kin\Http\Url;
+use Kin\IO\Stderr;
+
+#[Input(strict: true)] #[Record] final class ShelfBook
+{
+    #[MaxCodePoints(160)] public String $title;
+    #[EmptyAsMissing] #[MaxCodePoints(80)] public Option<String> $author;
+
+    public function field(): QueryField
+    {
+        $label = match ($this->author) {
+            Some($name) => "{$this->title} by {$name}",
+            None => $this->title,
+        };
+        return new QueryField('book', $label);
+    }
+}
+
+#[Input(strict: true)] #[Record] final class ReadingList
+{
+    public ShelfBook $first;
+    public Option<ShelfBook> $next;
+}
+
+#[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+if ($args->count() != 1) {
+    Stderr::write("Usage: shelf-link -- FORM_BODY\n");
+    return ExitStatus::Usage;
+}
+?Fields $fields = match (Query::parseForm($args[0] ?? '')) {
+    Ok($form) => new Fields($form), Err($error) => null,
+};
+if ($fields == null) {
+    Stderr::write("Invalid form encoding\n");
+    return ExitStatus::Failure;
+}
+(?ReadingList, String) $result = match ($fields->validate<ReadingList>()) {
+    Ok($input) => ($input, ''),
+    Err($errors) => (null, match (FormFeedback::fromFields('shelf.link', $fields, $errors)) {
+        Ok($feedback) => match (Json::encode($feedback->errors)) { Ok($json) => $json, Err($error) => 'Invalid books' },
+        Err($error) => 'Invalid form fields',
+    }),
+};
+readonly ($list, $message) = $result;
+if ($list == null) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+readonly $books = match ($list->next) {
+    Some($next) => [$list->first->field(), $next->field()],
+    None => [$list->first->field()],
+};
+readonly $router = Books::router();
+?Url $origin = match (Url::parse('https://books.example')) { Ok($url) => $url, Err($error) => null };
+?Query $query = match (Query::fromFields($books)) { Ok($q) => $q, Err($error) => null };
+if ($router == null || $origin == null || $query == null) { return ExitStatus::Failure; }
+?Url $link = match ($router->url('books.shelf', origin: $origin, query: $query)) {
+    Ok($url) => $url, Err($error) => null,
+};
+if ($link == null) { return ExitStatus::Failure; }
+echo $link->toString() . "\n";
