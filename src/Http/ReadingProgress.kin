@@ -70,10 +70,7 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
             return Ok(SessionReply::Save($redirect, $next));
         }
         if ($input == 'action=reset') { return Ok(SessionReply::Destroy($redirect)); }
-        if (match ($fields->text('action', 5)) { Ok($name) => $name == 'batch', Err($bad) => false }) {
-            return addBatch($fields, $progress, $redirect);
-        }
-        return Ok(SessionReply::Keep(Response::empty(400)?));
+        return addBatch($fields, $progress, $redirect);
     }
     if ($hit->action == 'progress.show') {
         return Ok(SessionReply::Keep(Response::json(new FinishedCount($progress->finished))?));
@@ -101,8 +98,11 @@ function addBatch(Fields $fields, ReadingProgress $progress, Response $redirect)
         Ok($batch) => Ok(SessionReply::Save($redirect, new ReadingProgress($progress->finished + $batch->quantity,
             notice: new ProgressNotice('Reading progress updated.')))),
         Err($errors) => match (FormFeedback::fromFields('progress.batch', $fields, $errors, remember: ['quantity'])) {
-            Ok($feedback) => Ok(SessionReply::Save($redirect, $progress->with(notice:
-                new ProgressNotice('Enter a whole number from 1 to 50 without leading zeros.', $feedback)))),
+            Ok($feedback) => match ($feedback->errors->has('action')) {
+                true => Ok(SessionReply::Keep(Response::empty(400)?)),
+                false => Ok(SessionReply::Save($redirect, $progress->with(notice:
+                    new ProgressNotice('Enter a whole number from 1 to 50 without leading zeros.', $feedback)))),
+            },
             Err(FeedbackFailure::UnexpectedFields) => Ok(SessionReply::Keep(Response::empty(400)?)),
             Err($config) => Ok(SessionReply::Keep(Response::empty(500)?)),
         },

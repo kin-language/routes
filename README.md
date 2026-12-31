@@ -89,7 +89,7 @@ Open `/shelf/new` to build a list with a [GET form](resources/views/books/builde
 
 `Request::formQuery()` reads `/shelf/new?title=C%2B%2B+%26+Tea&samples=yes` as `C++ & Tea` with samples selected. A raw `+` means a space here. The original `/shelf` route still uses `query()`, so `/shelf?book=A+B` displays `A+B`.
 
-The [strict shelf form](src/Http/ShelfForm.kin) makes both fields optional. Only `title` uses `#[EmptyAsMissing]`, so `title=` works like an omitted title. An unchecked checkbox sends no `samples` field. When present, its value must be exactly `yes`. Bare keys, duplicate or unknown fields and invalid checkbox values return 400.
+The [strict shelf form](src/Http/ShelfForm.kin) makes both fields optional. Only `title` uses `#[EmptyAsMissing]`, so `title=` works like an omitted title. An unchecked checkbox sends no `samples` field. When present, `#[Equals('yes')]` accepts only the exact decoded value `yes`. Bare keys, duplicate or unknown fields and invalid checkbox values return 400.
 
 Open `/shelf` on the [loopback HTTPS server](#try-the-same-routes-over-loopback-https) for three sample books. To supply your own titles, use one `book` query field per title, for example `/shelf?book=Tea%20%26%20Milk&book=Volume%20%3C2%3E`. The page keeps their order. A bare or empty `book` returns 400.
 
@@ -485,7 +485,7 @@ In a private browser profile that trusts the disposable identity, open `https://
 
 To log several books, enter `007` and choose **Add finished books**. The editor shows the original text and an error without changing the count. Replace it with `7` and submit again. The count increases by seven, the field clears and a confirmation replaces the error. Refresh after either submission to see that the feedback appears only once.
 
-After Kin removes `_token`, `$fields->validate<ProgressBatch>()` checks the [strict batch input](src/Http/ProgressBatch.kin). Only `action=batch` and a quantity from 1 to 50 are accepted. Extra fields return 400 without changing the count or saving feedback, even if the quantity is invalid.
+After Kin removes `_token`, `$fields->validate<ProgressBatch>()` checks the [strict batch input](src/Http/ProgressBatch.kin). `#[Equals('batch')]` requires the exact batch action, and the quantity must be 1 to 50. Invalid actions and extra fields return 400 without changing the count or replacing pending feedback, even if the quantity is invalid.
 
 For quantity errors, `FormFeedback::fromFields` takes only the decoded POST body and `remember: ['quantity']`. The editor escapes the old text and validates it again on submission. Missing, repeated or over-512-byte quantities leave the field blank. The error and success notices share one flash slot, so a later submission replaces pending feedback across tabs.
 

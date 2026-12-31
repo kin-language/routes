@@ -69,9 +69,7 @@ final class Shelf
             Err($error) => null,
         };
         if ($form == null) { return Response::empty(400); }
-        $choice = $form->samples ?? '';
-        if ($choice != '' && $choice != 'yes') { return Response::empty(400); }
-        $samples = $choice == 'yes';
+        $samples = match ($form->samples) { Some($value) => true, None => false };
         $entry = $form->title ?? '';
         MutableList<String> $titles = [];
         if ($entry != '') { $titles[] = $entry; }
