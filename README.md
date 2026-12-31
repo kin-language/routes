@@ -481,6 +481,8 @@ rmdir "$tls"
 
 In a private browser profile that trusts the disposable identity, open `https://127.0.0.1:18080/shelf/progress/edit`. Choose **Mark a book finished** to increment the count or **Reset count** to clear it. Both [POST forms](resources/views/books/progress.kin.html) share the JSON API's session. Kin fills each `{{ csrf }}` slot using `csrf: $session->csrf()` and removes the verified `_token` before the handler reads `action`. A successful POST redirects with 303 to a fresh page, so refreshing does not repeat the write.
 
+After marking a book finished, look for **Book marked as finished.** Refresh the page: the message disappears and the count stays. The form saves a `#[Flash]` notice in [ReadingProgress](src/Http/ReadingProgress.kin). Only the editor’s successful GET returns `SessionReply::ConsumeFlash`. HEAD, CSRF token fetches and JSON reads leave the notice pending. The API and the page’s JSON example use [FinishedCount](src/Http/FinishedCount.kin) so they never expose the notice. Rotating the session drops pending feedback and keeps the count. Reset ends the session.
+
 Below the forms, a `pre` and `code` block shows the current JSON response for `GET /shelf/progress`. The captioned table lists the four API methods and their effects. Change the count and choose **View live JSON** to compare the example with the API response. The link uses `LocalUrl::parse('/shelf/progress')` to stay on the same origin and share the browser session.
 
 Every POST, PUT, PATCH and DELETE on this listener requires exactly one `Origin: https://127.0.0.1:18080` and a CSRF token, even before a session exists. The browser submits the hidden field automatically. For API clients, send `X-CSRF-Token: Fetch` on a GET, keep the nonce cookie and send the returned token with the write. Fetch again after the first save, rotation, logout, expiry or restart. Invalid proofs return 403 before routing. Don't automatically retry writes. These checks do not authenticate clients.
@@ -558,12 +560,12 @@ kin build bin/persistent-server.kin
 ./build/persistent-server --allow-https-listen=routes@127.0.0.1:18080 \
   --allow-tls-chain="routes=$tls/routes.pem" --allow-tls-key="routes=$tls/routes.key" \
   --allow-session=routes-persistent@127.0.0.1:18080 \
-  --allow-session-valkey=routes-persistent:routes_demo:v1:ROUTES_SESSION_PASSWORD:ROUTES_SESSION_CSRF_KEY@https://127.0.0.1:18080=rediss://sessions.example.invalid:6379
+  --allow-session-valkey=routes-persistent:routes_demo:v2:ROUTES_SESSION_PASSWORD:ROUTES_SESSION_CSRF_KEY@https://127.0.0.1:18080=rediss://sessions.example.invalid:6379
 ```
 
 Open `https://127.0.0.1:18080/shelf/progress/edit` in a private profile that trusts the disposable certificate. Mark a book finished. Stop only the app, rerun the listener with the same settings and refresh the page in the same profile. The count should survive. Reset it, restart and check that it stays at zero. Stop the app and remove the disposable identity when finished.
 
-Keep the same origin, session name, namespace, version and CSRF key across compatible replicas. For an incompatible record, drain old replicas and choose a fresh namespace or version. This signs users out. Never reuse a retired namespace after a restore: it could revive logged-out sessions.
+Version 2 adds the flash field. Drain version 1 replicas before switching. Version 1 sessions start over because older readers reject the new field. Keep the same origin, session name, namespace, version and CSRF key across compatible replicas. Never reuse a retired namespace or version after a restore: it could revive logged-out sessions.
 
 ## Inspect an optional HTTPS client
 

@@ -1,0 +1,6 @@
+namespace App\Http;
+
+#[Json] #[Record] final class FinishedCount
+{
+    public Int $finished;
+}
