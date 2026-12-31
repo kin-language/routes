@@ -264,7 +264,9 @@ The handler receives [SessionBookPolicy](src/Http/SessionBookPolicy.kin). Only i
 
 `GET /shelf/titles` orders the same books by title in binary UTF-8 order, then by ascending `position`. Its `next` is `null` or a JSON object such as `{"position":7,"title":"Twin"}`. Send the whole object as a percent-encoded `after` parameter. The server rebuilds a `Cursor<String>` from the title and position, so the next page includes later copies of *Twin* before moving to the next title.
 
-For the last page of either route, start with `?before=null`. The server passes `before: null` to `livePage` and returns `items` and `previous`. Send `previous` back as `before` to get the nearest 25 books strictly before that cursor. Stop when `previous` is `null`. Pages arrive from last to first, but the books on each page stay in ascending order. Combining `before` and `after` returns 400.
+For the last page of either route, start with `?before=null`. The server passes `before: null` to `livePage` and returns `items` and `previous`. Send `previous` back as `before` to get the nearest 25 books strictly before that cursor. Stop when `previous` is `null`. Pages arrive from last to first, but the books on each page stay in ascending order.
+
+The catalog and signed feed share [PageInput](src/Http/PageInput.kin). Its `#[AtMostOne('before', 'after', group: 'pagination')]` rule allows the first page without a cursor and rejects both directions together. Bare, empty, repeated or unknown keys also return 400. The handlers still decode the cursor or verify its signature for the requested direction before reading books.
 
 `position` is the projected `Schema::id` from the first migration. Both routes reapply the featured filter to a fresh snapshot. Changes behind the cursor can be missed, and renaming a book between title pages can skip or repeat it. `kin permissions` shows a maximum of 26 rows because Kin checks one extra row to decide whether another page exists. Neither cursor needs a new grant.
 
@@ -568,12 +570,12 @@ kin build bin/persistent-server.kin
 ./build/persistent-server --allow-https-listen=routes@127.0.0.1:18080 \
   --allow-tls-chain="routes=$tls/routes.pem" --allow-tls-key="routes=$tls/routes.key" \
   --allow-session=routes-persistent@127.0.0.1:18080 \
-  --allow-session-valkey=routes-persistent:routes_demo:v3:ROUTES_SESSION_PASSWORD:ROUTES_SESSION_CSRF_KEY@https://127.0.0.1:18080=rediss://sessions.example.invalid:6379
+  --allow-session-valkey=routes-persistent:routes_demo:v4:ROUTES_SESSION_PASSWORD:ROUTES_SESSION_CSRF_KEY@https://127.0.0.1:18080=rediss://sessions.example.invalid:6379
 ```
 
 Open `https://127.0.0.1:18080/shelf/progress/edit` in a private profile that trusts the disposable certificate. Mark a book finished. Stop only the app, rerun the listener with the same settings and refresh the page in the same profile. The count should survive. Reset it, restart and check that it stays at zero. Stop the app and remove the disposable identity when finished.
 
-Version 3 adds form feedback to the flash notice. Drain older replicas before switching. Earlier sessions start over because older readers reject the new field. Keep the same origin, session name, namespace, version and CSRF key across compatible replicas. Never reuse a retired namespace or version after a restore: it could revive logged-out sessions.
+Version 4 accounts for the new `groups` field in `FormFeedback`. Older readers reject it even when the group map is empty. Drain older replicas before switching. Earlier sessions start over. Keep the same origin, session name, namespace, version and CSRF key across compatible replicas. Never reuse a retired namespace or version after a restore: it could revive logged-out sessions.
 
 ## Inspect an optional HTTPS client
 

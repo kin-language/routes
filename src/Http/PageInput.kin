@@ -1,0 +1,30 @@
+namespace App\Http;
+
+use Kin\Http\Fields;
+use Kin\Http\Request;
+
+#[Input(strict: true)]
+#[AtMostOne('before', 'after', group: 'pagination')]
+#[Record] final class PageInput
+{
+    #[MaxCodePoints(65536)] public Option<String> $before;
+    #[MaxCodePoints(65536)] public Option<String> $after;
+
+    public static function parse(Request $request): ?PageInput
+    {
+        return match ($request->query()) {
+            Ok($query) => match ((new Fields($query))->validate<PageInput>()) {
+                Ok($input) => $input, Err($errors) => null,
+            },
+            Err($error) => null,
+        };
+    }
+
+    public function cursor(): (Bool, ?String)
+    {
+        return match ($this->before) {
+            Some($value) => (true, $value),
+            None => match ($this->after) { Some($value) => (false, $value), None => (false, null) },
+        };
+    }
+}

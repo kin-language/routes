@@ -1,5 +1,6 @@
 use App\Http\DenyBookPatch;
 use App\Http\NoStore;
+use App\Http\PageInput;
 use Kin\Cli\ExitStatus;
 use Kin\Database\CursorRoute;
 use Kin\Database\Direction;
@@ -11,7 +12,6 @@ use Kin\Database\SqliteReader;
 use Kin\Http\HttpFailure;
 use Kin\Http\Method;
 use Kin\Http\Middleware;
-use Kin\Http\QueryField;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Route;
@@ -30,15 +30,13 @@ function feed(Request $request, RouteMatch<Int> $hit, SignedCursor $cursors, Sql
 {
     $featured = $hit->action;
     $scope = ["featured={$featured}"];
-    ?List<QueryField> $fields = match ($request->query()) { Ok($query) => $query->fields(), Err($error) => null };
-    if ($fields == null) { return Response::empty(400); }
+    $input = PageInput::parse($request);
+    if ($input == null) { return Response::empty(400); }
+    ($backward, $raw) = $input->cursor();
     ?Int $anchor = null;
-    $direction = Direction::After;
-    foreach ($fields as $field) {
-        if ($anchor != null) { return Response::empty(400); }
-        if ($field->name == 'before') { $direction = Direction::Before; }
-        else if ($field->name != 'after') { return Response::empty(400); }
-        $checked = $cursors->verifyId($field->value ?? '', direction: $direction,
+    if ($raw != null) {
+        $direction = match ($backward) { true => Direction::Before, false => Direction::After };
+        $checked = $cursors->verifyId($raw, direction: $direction,
             purpose: 'position.asc.v1', scope: $scope);
         $anchor = match ($checked) { Ok($id) => $id, Err($error) => null };
         if ($anchor == null) { return Response::empty(400); }
@@ -47,7 +45,7 @@ function feed(Request $request, RouteMatch<Int> $hit, SignedCursor $cursors, Sql
     List<FeaturedBook> $items = [];
     ?Int $previous = null;
     ?Int $next = null;
-    if ($direction == Direction::Before) {
+    if ($backward) {
         $result = $db->livePage<FeaturedBook>(Query::table('books')->where('featured', $featured)
             ->orderBy('position'), size: 2, before: $anchor);
         ?PreviousPage<FeaturedBook, ?Int> $page = match ($result) { Ok($value) => $value, Err($error) => null };

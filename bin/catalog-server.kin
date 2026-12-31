@@ -1,5 +1,6 @@
 use App\Http\DenyBookPatch;
 use App\Http\NoStore;
+use App\Http\PageInput;
 use Kin\Cli\ExitStatus;
 use Kin\Database\Cursor;
 use Kin\Database\CursorToken;
@@ -10,7 +11,6 @@ use Kin\Database\SqliteReader;
 use Kin\Http\HttpFailure;
 use Kin\Http\Method;
 use Kin\Http\Middleware;
-use Kin\Http\QueryField;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Route;
@@ -88,17 +88,9 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
     if ($hit->action == Action::Health) { return Response::empty(); }
     $tokens = $hit->action == Action::Browse || $hit->action == Action::BrowseTitles;
     if ($tokens || $hit->action == Action::Page || $hit->action == Action::Titles) {
-        ?List<QueryField> $fields = match ($request->query()) { Ok($query) => $query->fields(), Err($error) => null };
-        if ($fields == null) { return Response::empty(400); }
-        ?String $raw = null;
-        $backward = false;
-        foreach ($fields as $field) {
-            if ($raw != null) { return Response::empty(400); }
-            $backward = $field->name == 'before';
-            if (!$backward && $field->name != 'after') { return Response::empty(400); }
-            $raw = $field->value;
-            if ($raw == null) { return Response::empty(400); }
-        }
+        $input = PageInput::parse($request);
+        if ($input == null) { return Response::empty(400); }
+        ($backward, $raw) = $input->cursor();
         if (!$tokens && $backward && ($raw ?? '') == 'null') { $raw = null; }
         if ($hit->action == Action::Titles || $hit->action == Action::BrowseTitles) {
             ?Cursor<String> $cursor = null;
