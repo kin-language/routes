@@ -1,5 +1,6 @@
 namespace App\Http;
 
+use Kin\Http\Fields;
 use Kin\Http\HttpFailure;
 use Kin\Http\InputFailure;
 use Kin\Http\Request;
@@ -18,12 +19,9 @@ final class BookPreview
         return match ($request->json<BookInput>()) {
             Ok($book) => Ok($book->title),
             Err(InputFailure::UnsupportedMediaType) => match ($request->form()) {
-                Ok($form) => match ($form->single('title')) {
-                    Ok($field) => match ($field) {
-                        Some($item) => Ok($item->value ?? ''),
-                        None => Ok(''),
-                    },
-                    Err($cause) => Err(InputFailure::InvalidForm($cause)),
+                Ok($form) => match ((new Fields($form))->validate<PreviewForm>()) {
+                    Ok($input) => Ok($input->title),
+                    Err($errors) => Ok(''),
                 },
                 Err($failure) => Err($failure),
             },

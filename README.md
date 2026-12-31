@@ -152,7 +152,7 @@ Try `curl -i http://127.0.0.1:18085/shelf/public`. A missing password or grant p
 
 Both return 200. On the listener, both produce `{"title":"A Book","tags":["a+b","tea"]}`. A query `+` stays literal, while a form `+` becomes a space. A bare `tag` becomes `null` and `tag=` becomes an empty string.
 
-Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. JSON must match the [title-only record](src/Http/BookInput.kin). A body without a supported content type returns 415. Kin accepts an optional UTF-8 charset but rejects `+json` subtypes and extra parameters. The listener rejects bodies over 4,096 bytes with 413 before dispatch.
+Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. The [form input](src/Http/PreviewForm.kin) uses `#[Input]` so unrelated body fields such as `tag` are ignored. JSON must match the [title-only record](src/Http/BookInput.kin). A body without a supported content type returns 415. Kin accepts an optional UTF-8 charset but rejects `+json` subtypes and extra parameters. The listener rejects bodies over 4,096 bytes with 413 before dispatch.
 
 ## Create a disposable WAL catalog
 
@@ -483,7 +483,9 @@ In a private browser profile that trusts the disposable identity, open `https://
 
 To log several books, enter `007` and choose **Add finished books**. The editor shows the original text and an error without changing the count. Replace it with `7` and submit again. The count increases by seven, the field clears and a confirmation replaces the error. Refresh after either submission to see that the feedback appears only once.
 
-`Fields::integer` checks for 1 to 50 books. On failure, `FormFeedback::fromFields` takes only the decoded POST body and `remember: ['quantity']`. The editor escapes the old text and validates it again on submission. Missing, repeated or over-512-byte quantities leave the field blank. The error and success notices share one flash slot, so a later submission replaces pending feedback across tabs.
+After Kin removes `_token`, `$fields->validate<ProgressBatch>()` checks the [strict batch input](src/Http/ProgressBatch.kin). Only `action=batch` and a quantity from 1 to 50 are accepted. Extra fields return 400 without changing the count or saving feedback, even if the quantity is invalid.
+
+For quantity errors, `FormFeedback::fromFields` takes only the decoded POST body and `remember: ['quantity']`. The editor escapes the old text and validates it again on submission. Missing, repeated or over-512-byte quantities leave the field blank. The error and success notices share one flash slot, so a later submission replaces pending feedback across tabs.
 
 After marking a book finished, look for **Book marked as finished.** Refresh the page: the message disappears and the count stays. The form saves a `#[Flash]` notice in [ReadingProgress](src/Http/ReadingProgress.kin). Only the editor’s successful GET returns `SessionReply::ConsumeFlash`. HEAD, CSRF token fetches and JSON reads leave the notice pending. The API and the page’s JSON example use [FinishedCount](src/Http/FinishedCount.kin) so they never expose the notice. Rotating the session drops pending feedback and keeps the count. Reset ends the session.
 

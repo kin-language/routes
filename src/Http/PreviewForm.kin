@@ -1,0 +1,7 @@
+namespace App\Http;
+
+#[Input] #[Record] final class PreviewForm
+{
+    // Match the form decoder's byte ceiling without narrowing valid titles.
+    #[MaxCodePoints(65536)] public String $title;
+}

@@ -4,6 +4,7 @@ use Kin\Html\FormAction;
 use Kin\Html\Html;
 use Kin\Html\HtmlDocument;
 use Kin\Html\HtmlFailure;
+use Kin\Http\FeedbackFailure;
 use Kin\Http\Fields;
 use Kin\Http\FormFeedback;
 use Kin\Http\HttpFailure;
@@ -96,13 +97,14 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
 
 function addBatch(Fields $fields, ReadingProgress $progress, Response $redirect): Result<SessionReply<ReadingProgress>, HttpFailure>
 {
-    ?ReadingProgress $next = match ($fields->integer('quantity', 1, 50)) {
-        Ok($count) => new ReadingProgress($progress->finished + $count, notice: new ProgressNotice('Reading progress updated.')),
-        Err($error) => match (FormFeedback::fromFields('progress.batch', $fields, [$error], remember: ['quantity'])) {
-            Ok($feedback) => $progress->with(notice: new ProgressNotice('Enter a whole number from 1 to 50 without leading zeros.', $feedback)),
-            Err($config) => null,
+    return match ($fields->validate<ProgressBatch>()) {
+        Ok($batch) => Ok(SessionReply::Save($redirect, new ReadingProgress($progress->finished + $batch->quantity,
+            notice: new ProgressNotice('Reading progress updated.')))),
+        Err($errors) => match (FormFeedback::fromFields('progress.batch', $fields, $errors, remember: ['quantity'])) {
+            Ok($feedback) => Ok(SessionReply::Save($redirect, $progress->with(notice:
+                new ProgressNotice('Enter a whole number from 1 to 50 without leading zeros.', $feedback)))),
+            Err(FeedbackFailure::UnexpectedFields) => Ok(SessionReply::Keep(Response::empty(400)?)),
+            Err($config) => Ok(SessionReply::Keep(Response::empty(500)?)),
         },
     };
-    if ($next == null) { return Ok(SessionReply::Keep(Response::empty(500)?)); }
-    return Ok(SessionReply::Save($redirect, $next));
 }
