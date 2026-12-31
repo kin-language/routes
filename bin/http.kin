@@ -1,24 +1,38 @@
 use App\Http\Books;
+use App\Http\DenyBookPatch;
+use App\Http\NoStore;
 use Kin\Binary\Bytes;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Http\Header;
 use Kin\Http\HttpFailure;
 use Kin\Http\Method;
+use Kin\Http\Middleware;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Url;
 use Kin\IO\Stderr;
 
+final class PreviewRules
+{
+    public function __construct(#[Tag('books.stateless')] private readonly List<Middleware> $rules) {}
+
+    public function handle(Request $request): Result<Response, HttpFailure>
+    {
+        return Books::handle($request, $this->rules);
+    }
+}
+
 #[Pure]
-function preview(Method $method, Url $url, ?Bytes $body, ?String $type): Result<Response, HttpFailure>
+function preview(Method $method, Url $url, ?Bytes $body, ?String $type, #[Inject] PreviewRules $policy): Result<Response, HttpFailure>
 {
     List<Header> $headers = [];
     if ($type != null) { $headers = [new Header('Content-Type', $type)]; }
     $request = Request::create($method, $url, headers: $headers, body: $body)?;
-    return Books::handle($request);
+    return $policy->handle($request);
 }
 
+#[Provide(Middleware::class, [DenyBookPatch::class, NoStore::class], tag: 'books.stateless')]
 #[Effects(Effect::Args, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
 if ($args->count() < 2 || $args->count() > 4) {

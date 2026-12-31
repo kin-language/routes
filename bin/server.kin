@@ -1,5 +1,5 @@
 use App\Http\Books;
-use App\Http\BookPolicy;
+use App\Http\DenyBookPatch;
 use App\Http\SessionBookPolicy;
 use App\Http\Shelf;
 use Kin\Cli\ExitStatus;
@@ -105,7 +105,7 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
 }
 
 #[Provide(Middleware::class, SessionBookPolicy::class)]
-#[Provide(Middleware::class, BookPolicy::class, when: SessionBookPolicy::class)]
+#[Provide(Middleware::class, DenyBookPatch::class, when: SessionBookPolicy::class)]
 #[Effects(Effect::SqliteRead, Effect::HttpsListen, Effect::Session)]
 readonly $table = Books::router(session: true);
 if ($table == null) { return ExitStatus::Failure; }

@@ -2,6 +2,7 @@ namespace App\Http;
 
 use Kin\Http\HttpFailure;
 use Kin\Http\Method;
+use Kin\Http\Middleware;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Route;
@@ -44,12 +45,12 @@ final class Books
         };
     }
 
-    public static function handle(Request $request): Result<Response, HttpFailure>
+    public static function handle(Request $request, #[Tag('books.stateless')] List<Middleware> $rules): Result<Response, HttpFailure>
     {
         $router = Books::router();
         if ($router == null) { return Response::empty(500); }
         return $router->dispatchWith<List<String>>($request, Shelf::samples(),
-            fn ($req, $hit, $catalog) => Books::render($req, $hit, $catalog, bullets: false), middleware: [new BookPolicy()]);
+            fn ($req, $hit, $catalog) => Books::render($req, $hit, $catalog, bullets: false), middleware: $rules);
     }
 
     public static function render(Request $request, RouteMatch<String> $hit, List<String> $catalog, Bool $bullets): Result<Response, HttpFailure>

@@ -60,10 +60,28 @@ The HTTP commands share [Kin’s path-first router setup](src/Http/Books.kin). T
 | --- | --- |
 | `GET /books/007` | `200`, `books.show`, with `007` as the plain-text body |
 | `GET /books/latest` | `200`, `books.latest`, because the literal beats `{id}` |
-| `PATCH /books/007` | `403` from [middleware](src/Http/BookPolicy.kin) before the handler runs |
+| `PATCH /books/007` | `403` from [DenyBookPatch](src/Http/DenyBookPatch.kin) before the handler runs |
 | `PATCH /books/latest` | `405`, `Allow: GET, HEAD`. Only the literal route participates in method selection. |
 
-Offline, the middleware adds `Cache-Control: no-store` after the handler returns. Its own `403` and the router’s `404` and `405` skip that step. On HTTPS, Kin's session listener owns this header instead.
+The [offline preview](bin/http.kin) declares two middleware rules in order:
+
+```php
+#[Provide(Middleware::class, [DenyBookPatch::class, NoStore::class], tag: 'books.stateless')]
+```
+
+`DenyBookPatch` runs first. A rejected PATCH never reaches [NoStore](src/Http/NoStore.kin), so the 403 has no cache header. Reverse the list and `NoStore` runs its `after` hook on that 403. A normal GET gets `Cache-Control: no-store` either way. The router handles 404 and 405 before either rule runs.
+
+Inspect the wiring without starting a listener:
+
+```sh
+kin bindings bin/http.kin
+kin bindings bin/client.kin
+kin bindings bin/catalog-server.kin
+kin bindings bin/signed-feed.kin
+kin bindings bin/server.kin
+```
+
+The preview receives the list in the `PreviewRules` constructor. The [client](bin/client.kin) receives it through `Books::handle` in local mode. Both use script scope. To try an empty group offline, replace the preview’s member list with `[]` and rebuild. PATCH now reaches `books.update` and returns 200. Removing the declaration instead gives a missing-provider error.
 
 ## Render a reading list
 
@@ -176,16 +194,16 @@ If a statement fails, Kin rolls back the transaction even if the closure handles
 
 The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to query the [disposable WAL catalog](#create-a-disposable-wal-catalog) on each matching book request. Kin checks the `Query::table` reads against the `catalog` migrations at build time. `liveOne` and `liveAll` return only featured titles and positions. Other local processes can reach this unauthenticated listener, so use sample data only.
 
-The catalog and [signed feed](bin/signed-feed.kin) each bind `#[Provide(Middleware::class, BookPolicy::class)]` at startup. Kin supplies a fresh [BookPolicy](src/Http/BookPolicy.kin) to the handler’s trailing `#[Inject] Middleware $policy` on each request, even on a reused connection. The policy adds `Cache-Control: no-store`. Database and cursor handles stay explicit and require their own grants.
+The catalog and [signed feed](bin/signed-feed.kin) declare the same `books.stateless` group as the offline preview. Kin supplies the handler’s trailing `#[Tag('books.stateless')] List<Middleware> $rules` on each request, even on a reused connection. Database and cursor handles stay explicit and require their own grants. Compare `kin bindings bin/catalog-server.kin` with `kin permissions bin/catalog-server.kin` to see the distinction.
 
-The [session server](bin/server.kin) uses the same handler parameter with two bindings:
+The [session server](bin/server.kin) requests a single `#[Inject] Middleware $policy` instead:
 
 ```php
 #[Provide(Middleware::class, SessionBookPolicy::class)]
-#[Provide(Middleware::class, BookPolicy::class, when: SessionBookPolicy::class)]
+#[Provide(Middleware::class, DenyBookPatch::class, when: SessionBookPolicy::class)]
 ```
 
-The handler receives [SessionBookPolicy](src/Http/SessionBookPolicy.kin). Only its constructor receives `BookPolicy`, so it can reuse the PATCH check without adding a second `Cache-Control` header. Kin sets that header on every session response.
+The handler receives [SessionBookPolicy](src/Http/SessionBookPolicy.kin). Only its constructor receives `DenyBookPatch`. Kin sets `Cache-Control: no-store` on every session response, so this listener skips `NoStore`.
 
 `GET /shelf` pages through featured books even when `/featured` exceeds its 100-book limit. Start without a cursor. `$db->livePage` returns up to 25 `items` in ascending `position` order. Pass the response’s `next` integer as `?after=` to resume strictly after that position. Stop when `next` is `null`, even on a full page. Zero and negative positions are valid. Invalid, repeated or unknown parameters return 400.
 

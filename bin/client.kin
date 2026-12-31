@@ -1,13 +1,17 @@
 use App\Http\Books;
+use App\Http\DenyBookPatch;
+use App\Http\NoStore;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Http\Client;
 use Kin\Http\Method;
+use Kin\Http\Middleware;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Url;
 use Kin\IO\Stderr;
 
+#[Provide(Middleware::class, [DenyBookPatch::class, NoStore::class], tag: 'books.stateless')]
 #[Effects(Effect::Args, Effect::HttpSend, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
 if ($args->count() > 1 || ($args->count() == 1 && ($args[0] ?? '') != 'send')) {

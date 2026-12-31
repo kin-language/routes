@@ -1,4 +1,5 @@
-use App\Http\BookPolicy;
+use App\Http\DenyBookPatch;
+use App\Http\NoStore;
 use Kin\Cli\ExitStatus;
 use Kin\Database\Cursor;
 use Kin\Database\CursorToken;
@@ -192,12 +193,12 @@ function titleCursor(?Cursor<String> $cursor): ?FeaturedBook
 
 #[Effects(Effect::SqliteLiveRead, Effect::HttpSqliteReadScope)]
 function handle(Request $request, Router<Action> $router, SqliteReader $db,
-    #[Inject] Middleware $policy): Result<Response, HttpFailure>
+    #[Tag('books.stateless')] List<Middleware> $rules): Result<Response, HttpFailure>
 {
-    return $router->dispatchRead($request, $db, respond(...), middleware: [$policy]);
+    return $router->dispatchRead($request, $db, respond(...), middleware: $rules);
 }
 
-#[Provide(Middleware::class, BookPolicy::class)]
+#[Provide(Middleware::class, [DenyBookPatch::class, NoStore::class], tag: 'books.stateless')]
 #[Effects(Effect::HttpListen, Effect::SqliteLiveRead, Effect::HttpSqliteRead, Effect::HttpSqliteReadScope)]
 return match (Router::create([
     new Route(Method::Get, '/health', Action::Health),

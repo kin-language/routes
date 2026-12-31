@@ -7,7 +7,7 @@ use Kin\Http\Request;
 use Kin\Http\Response;
 
 #[Record]
-final class BookPolicy implements Middleware
+final class DenyBookPatch implements Middleware
 {
     public function before(Request $request): Result<?Response, HttpFailure>
     {
@@ -19,6 +19,6 @@ final class BookPolicy implements Middleware
 
     public function after(Response $response): Result<Response, HttpFailure>
     {
-        return $response->withHeader('Cache-Control', 'no-store');
+        return Ok($response);
     }
 }
