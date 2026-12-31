@@ -25,11 +25,13 @@ The offline [shelf-link command](bin/shelf-link.kin) validates a required `first
 
 ```sh
 kin build bin/shelf-link.kin
-./build/shelf-link -- 'next[title]=C%2B%2B+%26+Tea&first[title]=Emma&first[author]=Jane+Austen'
+./build/shelf-link -- 'next[title]=C%2B%2B+%26+Tea&first[title]=Emma&first[author]=++Jane+Austen++'
 # https://books.example/shelf?book=Emma%20by%20Jane%20Austen&book=C%2B%2B%20%26%20Tea
 ```
 
-Each book requires a title of 1 to 160 characters. An author is optional, up to 80 characters. Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. Feedback includes field codes only.
+Each book requires a title of 1 to 160 characters. Both formats keep titles exactly as decoded. For optional authors, `#[TrimAscii]` removes leading and trailing ASCII spaces before the 80-character check. A spaces-only author adds no byline. Capitalization, internal spaces and nonbreaking spaces stay intact.
+
+Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. Feedback includes field codes only.
 
 For one to eight books, use `--indexed` instead of `first` and `next`. Start at zero and leave no gaps. The command orders rows by index and keeps duplicate books. A repeated leaf in the same row is an error, even if one spelling percent-encodes the brackets.
 

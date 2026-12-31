@@ -12,7 +12,7 @@ use Kin\IO\Stderr;
 #[Input(strict: true)] #[Record] final class ShelfBook
 {
     #[MaxCodePoints(160)] public String $title;
-    #[EmptyAsMissing] #[MaxCodePoints(80)] public Option<String> $author;
+    #[TrimAscii] #[EmptyAsMissing] #[MaxCodePoints(80)] public Option<String> $author;
 
     public function field(): QueryField
     {
