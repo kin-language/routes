@@ -93,6 +93,31 @@ Open `/shelf` on the [loopback HTTPS server](#try-the-same-routes-over-loopback-
 
 The [shelf handler](src/Http/Shelf.kin) renders each title through a typed [book component](resources/views/components/book.kin.html). The [shelf view](resources/views/books/shelf.kin.html) passes its list and count to the [page layout](resources/views/layouts/app.kin.html). `Html::document` wraps the layout in a complete English page with a title, viewport and description. The shelf, builder and progress page each use a fixed `description:` so book titles and session data stay out of page metadata. `Response::html` sends UTF-8 HTML with `nosniff`. Rebuild after editing a template. Kin embeds all three in the binary, so the listener needs no file grant.
 
+## Cache the public shelf for three seconds
+
+The [public shelf](bin/public-shelf.kin) serves the three [sample titles](src/Http/Shelf.kin) in alphabetical order as JSON. This separate loopback listener needs no database, cookies or session. Every request sees the same list. Query fields never enter the cache key or the response.
+
+```sh
+kin permissions bin/public-shelf.kin
+kin bindings bin/public-shelf.kin
+kin build bin/public-shelf.kin
+./build/public-shelf --allow-http-listen=127.0.0.1:18084 \
+  --allow-http-cache-read=shelf@http://127.0.0.1:18084 \
+  --allow-http-cache-write=shelf@http://127.0.0.1:18084
+```
+
+In a second terminal, run these commands together on a fresh listener:
+
+```sh
+shelf=http://127.0.0.1:18084/shelf/public
+curl -i "$shelf"                 # X-Shelf-Cache: miss
+curl -I "$shelf"                 # X-Shelf-Cache: hit
+sleep 4
+curl -i "$shelf"                 # X-Shelf-Cache: miss
+```
+
+`Cache<PublicShelf>` stores the sorted titles under `routes:shelf:v1:alphabetical`. A hit does not extend the three-second lifetime. If the listener cannot save a freshly computed list, it still serves the list with `X-Shelf-Cache: uncached`. The injected `NoStore` policy sets `Cache-Control: no-store` so clients always ask the listener. Stop it with Ctrl-C. Restarting clears its cache.
+
 ## Preview a book without saving it
 
 `POST /preview/books` reads a nonempty `title` from the body and ordered `tag` fields from the query. The [preview handler](src/Http/BookPreview.kin) never combines the two sources. The offline command accepts a content type after the body and prints only the response status and headers.
