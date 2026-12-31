@@ -1,0 +1,6 @@
+namespace App\Http;
+
+#[Input(strict: true)] #[Record] final class ProgressReset
+{
+    #[Equals('reset')] public String $action;
+}

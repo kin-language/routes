@@ -63,14 +63,8 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
     if ($hit->action == 'progress.submit') {
         ?Fields $fields = match ($request->form()) { Ok($form) => new Fields($form), Err($error) => null };
         if ($fields == null) { return Ok(SessionReply::Keep(Response::empty(400)?)); }
-        $input = $fields->source->encodeForm();
         $redirect = Response::redirect($request, $request->url->withoutQuery())?;
-        if ($input == 'action=finish') {
-            $next = new ReadingProgress($progress->finished + 1, notice: new ProgressNotice('Book marked as finished.'));
-            return Ok(SessionReply::Save($redirect, $next));
-        }
-        if ($input == 'action=reset') { return Ok(SessionReply::Destroy($redirect)); }
-        return addBatch($fields, $progress, $redirect);
+        return submitProgress($fields, $progress, $redirect);
     }
     if ($hit->action == 'progress.show') {
         return Ok(SessionReply::Keep(Response::json(new FinishedCount($progress->finished))?));
@@ -92,11 +86,14 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
     return Ok(SessionReply::Keep(Books::render($request, $hit, $catalog, $bullets)?));
 }
 
-function addBatch(Fields $fields, ReadingProgress $progress, Response $redirect): Result<SessionReply<ReadingProgress>, HttpFailure>
+function submitProgress(Fields $fields, ReadingProgress $progress, Response $redirect): Result<SessionReply<ReadingProgress>, HttpFailure>
 {
-    return match ($fields->validate<ProgressBatch>()) {
-        Ok($batch) => Ok(SessionReply::Save($redirect, new ReadingProgress($progress->finished + $batch->quantity,
+    return match ($fields->validate<ProgressBatch | ProgressFinish | ProgressReset>(by: 'action')) {
+        Ok(ProgressBatch $batch) => Ok(SessionReply::Save($redirect, new ReadingProgress($progress->finished + $batch->quantity,
             notice: new ProgressNotice('Reading progress updated.')))),
+        Ok(ProgressFinish $finish) => Ok(SessionReply::Save($redirect, new ReadingProgress($progress->finished + 1,
+            notice: new ProgressNotice('Book marked as finished.')))),
+        Ok(ProgressReset $reset) => Ok(SessionReply::Destroy($redirect)),
         Err($errors) => match (FormFeedback::fromFields('progress.batch', $fields, $errors, remember: ['quantity'])) {
             Ok($feedback) => match ($feedback->errors->has('action')) {
                 true => Ok(SessionReply::Keep(Response::empty(400)?)),

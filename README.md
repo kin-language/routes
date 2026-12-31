@@ -487,7 +487,7 @@ In a private browser profile that trusts the disposable identity, open `https://
 
 To log several books, enter `007` and choose **Add finished books**. The editor shows the original text and an error without changing the count. Replace it with `7` and submit again. The count increases by seven, the field clears and a confirmation replaces the error. Refresh after either submission to see that the feedback appears only once.
 
-After Kin removes `_token`, `$fields->validate<ProgressBatch>()` checks the [strict batch input](src/Http/ProgressBatch.kin). `#[Equals('batch')]` requires the exact batch action, and the quantity must be 1 to 50. Invalid actions and extra fields return 400 without changing the count or replacing pending feedback, even if the quantity is invalid.
+After Kin removes `_token`, `$fields->validate<ProgressBatch | ProgressFinish | ProgressReset>(by: 'action')` selects one strict input record. [Batch](src/Http/ProgressBatch.kin) requires a quantity from 1 to 50. [Finish](src/Http/ProgressFinish.kin) and [reset](src/Http/ProgressReset.kin) accept only `action`, so even a blank `quantity=` returns 400. Missing, duplicate or unknown actions and extra fields also return 400 without changing the count or replacing pending feedback.
 
 For quantity errors, `FormFeedback::fromFields` takes only the decoded POST body and `remember: ['quantity']`. The editor escapes the old text and validates it again on submission. Missing, repeated or over-512-byte quantities leave the field blank. The error and success notices share one flash slot, so a later submission replaces pending feedback across tabs.
 
