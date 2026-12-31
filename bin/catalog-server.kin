@@ -24,6 +24,14 @@ use Kin\Http\Server;
     public String $title;
 }
 
+#[Row] #[Json] #[Record] final class BookDetails
+{
+    public Int $position;
+    public String $title;
+    public ?String $byline;
+    public ?Int $stars;
+}
+
 #[Json] #[Record] final class BookReport
 {
     public FeaturedBook $book;
@@ -54,7 +62,7 @@ use Kin\Http\Server;
     public ?FeaturedBook $previous;
 }
 
-enum Action { case Health; case Shelf; case Page; case Titles; case Browse; case BrowseTitles; case Book; case Report; }
+enum Action { case Health; case Shelf; case Details; case Page; case Titles; case Browse; case BrowseTitles; case Book; case Report; }
 
 function linked(Response $response, Bool $backward, ?Int $position = null, ?Cursor<String> $title = null): Result<Response, HttpFailure>
 {
@@ -147,6 +155,18 @@ function respond(Request $request, RouteMatch<Action> $hit, SqliteReader $db): R
             Err($error) => Response::empty(500),
         };
     }
+    if ($hit->action == Action::Details) {
+        return match ($db->liveAll<BookDetails>(Query::table('books')
+            ->leftJoin('book_credits', 'books.position', 'book_credits.book_position')
+            ->leftJoin('book_ratings', 'books.position', 'book_ratings.book_position')
+            ->where('books.featured', 1)->orderBy('books.position')
+            ->select(position: 'books.position', title: 'books.title',
+                byline: 'book_credits.byline', stars: 'book_ratings.stars'), maxRows: 100)) {
+            Ok($books) => Response::json($books),
+            Err(RequestReadFailure::Busy) => Response::empty(503),
+            Err($error) => Response::empty(500),
+        };
+    }
     if ($hit->action == Action::Shelf) {
         return match ($db->liveAll<FeaturedBook>(
             Query::table('books')->where('featured', 1)->orderBy('position'), maxRows: 100)) {
@@ -203,6 +223,7 @@ function handle(Request $request, Router<Action> $router, SqliteReader $db,
 return match (Router::create([
     new Route(Method::Get, '/health', Action::Health),
     new Route(Method::Get, '/shelf', Action::Page),
+    new Route(Method::Get, '/shelf/details', Action::Details),
     new Route(Method::Get, '/shelf/titles', Action::Titles),
     new Route(Method::Get, '/browse', Action::Browse),
     new Route(Method::Get, '/browse/titles', Action::BrowseTitles),

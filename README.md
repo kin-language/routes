@@ -116,17 +116,19 @@ kin migrate plan catalog
 
 The first migration creates `books` with `position` as its integer primary key and a nonunique title index. The second creates `feature_history`. The [third migration](database/migrations/catalog/0003_create_book_ratings.kin) adds optional catalog ratings without changing either earlier migration. Books with the same title can have different ratings because `foreignId` references `books.position`.
 
-A unique index allows at most one rating per book. `stars` must be an integer from 1 through 5. Deleting a book also deletes its rating (`cascadeDelete: true`), so a rated book costs two changes against a writer’s `maxChanges` limit. External SQLite writers must enable `PRAGMA foreign_keys=ON` on each connection.
+A unique index allows at most one rating per book. `stars` must be an integer from 1 through 5. External SQLite writers must enable `PRAGMA foreign_keys=ON` on each connection.
 
 The [fourth migration](database/migrations/catalog/0004_add_event_type.kin) adds `event_type` to `feature_history`. Existing entries and new rows that omit the column read as `featured`. The HTTPS editor still inserts just the title. An explicit `NULL` fails because the column is required.
 
 The [fifth migration](database/migrations/catalog/0005_index_featured_titles.kin) adds `books_featured_titles` on `featured DESC, title ASC, position ASC`. `Schema::desc('featured')` puts featured books first in the index. Within `featured = 1`, the remaining keys match `/shelf/titles` in order, including the position tie-breaker. The query still orders both keys explicitly.
 
+The [sixth migration](database/migrations/catalog/0006_create_book_credits.kin) adds an optional byline per book. A unique index on `book_credits.book_position` keeps the shelf at one row per book. Deleting a book also deletes its credit and rating when present. Each deletion counts against a writer’s `maxChanges` limit, so a book with both costs three changes.
+
 The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
 
-1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all five migrations as `pending`.
-2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all five as `applied`. The servers and shelf commands never get this grant.
-3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets five stars and *The Secret Garden* starts unrated.
+1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all six migrations as `pending`.
+2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all six as `applied`. The servers and shelf commands never get this grant.
+3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail.
 
 ## Edit the featured shelf offline
 
@@ -217,6 +219,8 @@ For shareable links, start at `/browse` or `/browse/titles`. These routes return
 
 **Tokens are readable and unsigned.** They contain only public positions and, for title order, public titles. A client can edit the starting point, but every query still requires the listener’s grants and filters for featured books. Bare, empty, mixed, repeated, malformed, oversized or wrong-type tokens return 400.
 
+`GET /shelf/details` lists up to 100 featured books in position order. Two `leftJoin` calls match credits and ratings independently by `books.position`, so copies with the same title keep their own details. Missing values appear as JSON `null`. For example, featuring *The Secret Garden* adds `{"position":2,"title":"The Secret Garden","byline":null,"stars":null}`. `kin permissions` shows both joins under one `liveAll` statement with no extra grant.
+
 `GET /report/{title}` returns the selected featured book as `book` and the remaining featured books in shelf order as `others`. Both queries run inside one `$db->readTransaction`, so a concurrent swap cannot mix two revisions. Missing and unfeatured titles return 404.
 
 Use the [Blood package setup below](#try-the-same-routes-over-loopback-https) first. The live grant selects the file. Both HTTP database grants bind `catalog` to the exact scheme, address and port. The listener needs the HTTP scope grant at startup because it serves the report. The offline `--allow-sqlite-read-scope` grant cannot replace it. This listener has no session or write grant.
@@ -244,6 +248,7 @@ curl -i "$base/health"                       # 204, no query
 curl -i "$base/browse"                       # Link: rel=next when more books follow
 curl -i "$base/browse/titles"                # same links with title and position encoded together
 curl -i "$base/shelf"                        # 200, items and next
+curl -i "$base/shelf/details"                # 200, Pride & Prejudice by Jane Austen, 5 stars
 curl -i "$base/shelf/titles"                 # 200, title order with position as the tie-breaker
 curl -i "$base/shelf/titles?before=null"     # 200, last page and previous
 curl -i "$base/featured"                     # 200, up to 100 books in position order

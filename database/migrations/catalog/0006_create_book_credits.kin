@@ -1,0 +1,9 @@
+use Kin\Database\Schema;
+
+return [
+    Schema::create('book_credits', [
+        Schema::foreignId('book_position', 'books', 'position', cascadeDelete: true),
+        Schema::text('byline'),
+    ]),
+    Schema::unique('book_credits', 'book_credits_position', ['book_position']),
+];
