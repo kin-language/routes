@@ -26,6 +26,7 @@ use Kin\IO\Stderr;
     public List<Book> $featured;
     public List<Book> $available;
     public List<Book> $picks;
+    public List<Book> $missingBylines;
     public List<RatingGroup> $ratings;
     public Int $unrated;
     public List<DuplicateTitle> $duplicates;
@@ -50,6 +51,11 @@ $report = Sqlite::readTransaction<ShelfReport, String>('catalog', fn ($tx) {
         ->where('books.featured', 0)->where('book_ratings.stars', '>=', 4)
         ->orderByDesc('book_ratings.stars')->orderBy('books.position')
         ->select(title: 'books.title'), maxRows: 100)?;
+    $missingBylines = $tx->all<Book>(Query::table('books')
+        ->where('featured', 0)
+        ->whereIn('position', Query::table('book_ratings')->whereIn('stars', [4, 5])->select('book_position'))
+        ->whereNotExists(Query::table('book_credits')->whereColumn('book_position', 'books.position'))
+        ->orderBy('position'), maxRows: 100)?;
     $ratings = $tx->all<RatingGroup>(Query::table('books')
         ->join('book_ratings', 'books.position', 'book_ratings.book_position')
         ->where('books.featured', 0)
@@ -62,12 +68,13 @@ $report = Sqlite::readTransaction<ShelfReport, String>('catalog', fn ($tx) {
     $duplicates = $tx->all<DuplicateTitle>(Query::table('books')
         ->groupBy(title: 'title')->select(copies: Query::count())
         ->having('copies', '>=', 2)->orderByDesc('copies'), maxRows: 100)?;
-    return Ok(new ShelfReport($featured, $available, $picks, $ratings, $unrated, $duplicates));
+    return Ok(new ShelfReport($featured, $available, $picks, $missingBylines, $ratings, $unrated, $duplicates));
 });
 
 readonly ($ok, $message) = match ($report) {
     Ok($shelf) => (true, section('Featured', $shelf->featured) . section('Available', $shelf->available)
         . section('Available with 4+ stars', $shelf->picks)
+        . section('Available picks missing a byline', $shelf->missingBylines)
         . "Available by rating: " . match ($shelf->ratings->isEmpty()) {
             true => 'none',
             false => $shelf->ratings->map(fn ($group) => "{$group->stars}/5: {$group->books}")->join(', '),
