@@ -3,6 +3,7 @@ namespace App\Http;
 use Kin\Html\Html;
 use Kin\Html\HtmlDocument;
 use Kin\Html\HtmlFailure;
+use Kin\Http\Fields;
 use Kin\Http\HttpFailure;
 use Kin\Http\LocalUrl;
 use Kin\Http\Query;
@@ -61,20 +62,17 @@ final class Shelf
 
     public static function builder(Request $request, List<String> $catalog, Bool $bullets): Result<Response, HttpFailure>
     {
-        ?Query $fields = match ($request->formQuery()) { Ok($q) => $q, Err($error) => null };
-        if ($fields == null) { return Response::empty(400); }
-        ?String $title = null;
-        $samples = false;
-        foreach ($fields->fields() as $field) {
-            $value = $field->value;
-            if ($value == null) { return Response::empty(400); }
-            if ($field->name == 'title' && $title == null) {
-                $title = $value;
-            } else if ($field->name == 'samples' && $value == 'yes' && !$samples) {
-                $samples = true;
-            } else { return Response::empty(400); }
-        }
-        $entry = $title ?? '';
+        ?ShelfForm $form = match ($request->formQuery()) {
+            Ok($query) => match ((new Fields($query))->validate<ShelfForm>()) {
+                Ok($input) => $input, Err($errors) => null,
+            },
+            Err($error) => null,
+        };
+        if ($form == null) { return Response::empty(400); }
+        $choice = $form->samples ?? '';
+        if ($choice != '' && $choice != 'yes') { return Response::empty(400); }
+        $samples = $choice == 'yes';
+        $entry = $form->title ?? '';
         MutableList<String> $titles = [];
         if ($entry != '') { $titles[] = $entry; }
         if ($samples) {

@@ -1,0 +1,7 @@
+namespace App\Http;
+
+#[Input(strict: true)] #[Record] final class ShelfForm
+{
+    #[EmptyAsMissing] #[MaxCodePoints(65536)] public Option<String> $title;
+    #[MaxCodePoints(3)] public Option<String> $samples;
+}

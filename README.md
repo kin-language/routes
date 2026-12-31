@@ -87,7 +87,9 @@ The preview receives the list in the `PreviewRules` constructor. The [client](bi
 
 Open `/shelf/new` to build a list with a [GET form](resources/views/books/builder.kin.html). Enter a title, optionally include the three sample books and choose **Preview list**. The URL holds the preview, so you can bookmark it. Nothing is saved on the server. Use public titles only.
 
-`Request::formQuery()` reads `/shelf/new?title=C%2B%2B+%26+Tea&samples=yes` as `C++ & Tea` with samples selected. A raw `+` means a space here. The original `/shelf` route still uses `query()`, so `/shelf?book=A+B` displays `A+B`. The builder rejects duplicate or unknown fields and checkbox values other than `yes` with 400.
+`Request::formQuery()` reads `/shelf/new?title=C%2B%2B+%26+Tea&samples=yes` as `C++ & Tea` with samples selected. A raw `+` means a space here. The original `/shelf` route still uses `query()`, so `/shelf?book=A+B` displays `A+B`.
+
+The [strict shelf form](src/Http/ShelfForm.kin) makes both fields optional. Only `title` uses `#[EmptyAsMissing]`, so `title=` works like an omitted title. An unchecked checkbox sends no `samples` field. When present, its value must be exactly `yes`. Bare keys, duplicate or unknown fields and invalid checkbox values return 400.
 
 Open `/shelf` on the [loopback HTTPS server](#try-the-same-routes-over-loopback-https) for three sample books. To supply your own titles, use one `book` query field per title, for example `/shelf?book=Tea%20%26%20Milk&book=Volume%20%3C2%3E`. The page keeps their order. A bare or empty `book` returns 400.
 
