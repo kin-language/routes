@@ -7,6 +7,12 @@
 </form>
 <form method="post" action="{{ action }}">
   {{ csrf }}
+  <input type="hidden" name="action" value="batch">
+  <p><label>Books to add (1 to 50) <input type="text" name="quantity" value="{{ quantity }}"> <strong>{{ quantityError }}</strong></label></p>
+  <p><button type="submit">Add finished books</button></p>
+</form>
+<form method="post" action="{{ action }}">
+  {{ csrf }}
   <input type="hidden" name="action" value="reset">
   <p><button type="submit">Reset count</button></p>
 </form>

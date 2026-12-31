@@ -4,6 +4,8 @@ use Kin\Html\FormAction;
 use Kin\Html\Html;
 use Kin\Html\HtmlDocument;
 use Kin\Html\HtmlFailure;
+use Kin\Http\Fields;
+use Kin\Http\FormFeedback;
 use Kin\Http\HttpFailure;
 use Kin\Http\LocalUrl;
 use Kin\Http\Method;
@@ -23,11 +25,20 @@ function page(Request $request, Session<ReadingProgress> $session, ReadingProgre
 {
     $action = FormAction::sameOrigin($request, $request->url->withoutQuery())?;
     List<Html> $notice = [];
+    $quantity = '';
+    $quantityError = '';
     $flash = $progress->notice;
     if ($flash != null) {
-        $notice = [Html::render('<p><strong>{{ message }}</strong></p>', message: $flash->message)?];
+        $feedback = $flash->feedback;
+        if ($feedback == null) {
+            $notice = [Html::render('<p><strong>{{ message }}</strong></p>', message: $flash->message)?];
+        } else if ($feedback->form == 'progress.batch') {
+            $quantity = $feedback->old('quantity') ?? '';
+            $quantityError = match ($feedback->error('quantity')) { None => '', Some($code) => $flash->message };
+        }
     }
-    $content = Html::view('books.progress', notice: $notice, finished: $progress->finished, action: $action, csrf: $session->csrf(), json: $json, api: $api)?;
+    $content = Html::view('books.progress', notice: $notice, finished: $progress->finished,
+        quantity: $quantity, quantityError: $quantityError, action: $action, csrf: $session->csrf(), json: $json, api: $api)?;
     $body = Shelf::layout('/shelf/progress/edit', 'Reading progress', $content)?;
     return Html::document('Reading progress', 'en', $body,
         description: 'Track finished books, reset the count and explore the reading progress API.');
@@ -49,13 +60,18 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
         };
     }
     if ($hit->action == 'progress.submit') {
-        $input = match ($request->form()) { Ok($fields) => $fields->encodeForm(), Err($error) => '' };
+        ?Fields $fields = match ($request->form()) { Ok($form) => new Fields($form), Err($error) => null };
+        if ($fields == null) { return Ok(SessionReply::Keep(Response::empty(400)?)); }
+        $input = $fields->source->encodeForm();
         $redirect = Response::redirect($request, $request->url->withoutQuery())?;
         if ($input == 'action=finish') {
             $next = new ReadingProgress($progress->finished + 1, notice: new ProgressNotice('Book marked as finished.'));
             return Ok(SessionReply::Save($redirect, $next));
         }
         if ($input == 'action=reset') { return Ok(SessionReply::Destroy($redirect)); }
+        if (match ($fields->text('action', 5)) { Ok($name) => $name == 'batch', Err($bad) => false }) {
+            return addBatch($fields, $progress, $redirect);
+        }
         return Ok(SessionReply::Keep(Response::empty(400)?));
     }
     if ($hit->action == 'progress.show') {
@@ -76,4 +92,17 @@ function respond(Request $request, RouteMatch<String> $hit, List<String> $catalo
         return Ok(SessionReply::Destroy(Response::empty()?));
     }
     return Ok(SessionReply::Keep(Books::render($request, $hit, $catalog, $bullets)?));
+}
+
+function addBatch(Fields $fields, ReadingProgress $progress, Response $redirect): Result<SessionReply<ReadingProgress>, HttpFailure>
+{
+    ?ReadingProgress $next = match ($fields->integer('quantity', 1, 50)) {
+        Ok($count) => new ReadingProgress($progress->finished + $count, notice: new ProgressNotice('Reading progress updated.')),
+        Err($error) => match (FormFeedback::fromFields('progress.batch', $fields, [$error], remember: ['quantity'])) {
+            Ok($feedback) => $progress->with(notice: new ProgressNotice('Enter a whole number from 1 to 50 without leading zeros.', $feedback)),
+            Err($config) => null,
+        },
+    };
+    if ($next == null) { return Ok(SessionReply::Keep(Response::empty(500)?)); }
+    return Ok(SessionReply::Save($redirect, $next));
 }

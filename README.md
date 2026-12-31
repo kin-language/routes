@@ -479,7 +479,11 @@ rm -f "$tls/routes.key" "$tls/routes.pem" "$tls/books.db"
 rmdir "$tls"
 ```
 
-In a private browser profile that trusts the disposable identity, open `https://127.0.0.1:18080/shelf/progress/edit`. Choose **Mark a book finished** to increment the count or **Reset count** to clear it. Both [POST forms](resources/views/books/progress.kin.html) share the JSON API's session. Kin fills each `{{ csrf }}` slot using `csrf: $session->csrf()` and removes the verified `_token` before the handler reads `action`. A successful POST redirects with 303 to a fresh page, so refreshing does not repeat the write.
+In a private browser profile that trusts the disposable identity, open `https://127.0.0.1:18080/shelf/progress/edit`. Choose **Mark a book finished** to increment the count or **Reset count** to clear it. The [POST forms](resources/views/books/progress.kin.html) share the JSON API's session. Kin fills each `{{ csrf }}` slot using `csrf: $session->csrf()` and removes the verified `_token` before the handler reads `action`. A successful POST redirects with 303 to a fresh page, so refreshing does not repeat the write.
+
+To log several books, enter `007` and choose **Add finished books**. The editor shows the original text and an error without changing the count. Replace it with `7` and submit again. The count increases by seven, the field clears and a confirmation replaces the error. Refresh after either submission to see that the feedback appears only once.
+
+`Fields::integer` checks for 1 to 50 books. On failure, `FormFeedback::fromFields` takes only the decoded POST body and `remember: ['quantity']`. The editor escapes the old text and validates it again on submission. Missing, repeated or over-512-byte quantities leave the field blank. The error and success notices share one flash slot, so a later submission replaces pending feedback across tabs.
 
 After marking a book finished, look for **Book marked as finished.** Refresh the page: the message disappears and the count stays. The form saves a `#[Flash]` notice in [ReadingProgress](src/Http/ReadingProgress.kin). Only the editor’s successful GET returns `SessionReply::ConsumeFlash`. HEAD, CSRF token fetches and JSON reads leave the notice pending. The API and the page’s JSON example use [FinishedCount](src/Http/FinishedCount.kin) so they never expose the notice. Rotating the session drops pending feedback and keeps the count. Reset ends the session.
 
@@ -560,12 +564,12 @@ kin build bin/persistent-server.kin
 ./build/persistent-server --allow-https-listen=routes@127.0.0.1:18080 \
   --allow-tls-chain="routes=$tls/routes.pem" --allow-tls-key="routes=$tls/routes.key" \
   --allow-session=routes-persistent@127.0.0.1:18080 \
-  --allow-session-valkey=routes-persistent:routes_demo:v2:ROUTES_SESSION_PASSWORD:ROUTES_SESSION_CSRF_KEY@https://127.0.0.1:18080=rediss://sessions.example.invalid:6379
+  --allow-session-valkey=routes-persistent:routes_demo:v3:ROUTES_SESSION_PASSWORD:ROUTES_SESSION_CSRF_KEY@https://127.0.0.1:18080=rediss://sessions.example.invalid:6379
 ```
 
 Open `https://127.0.0.1:18080/shelf/progress/edit` in a private profile that trusts the disposable certificate. Mark a book finished. Stop only the app, rerun the listener with the same settings and refresh the page in the same profile. The count should survive. Reset it, restart and check that it stays at zero. Stop the app and remove the disposable identity when finished.
 
-Version 2 adds the flash field. Drain version 1 replicas before switching. Version 1 sessions start over because older readers reject the new field. Keep the same origin, session name, namespace, version and CSRF key across compatible replicas. Never reuse a retired namespace or version after a restore: it could revive logged-out sessions.
+Version 3 adds form feedback to the flash notice. Drain older replicas before switching. Earlier sessions start over because older readers reject the new field. Keep the same origin, session name, namespace, version and CSRF key across compatible replicas. Never reuse a retired namespace or version after a restore: it could revive logged-out sessions.
 
 ## Inspect an optional HTTPS client
 

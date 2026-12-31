@@ -29,7 +29,7 @@ readonly $table = Books::router(session: true);
 if ($table == null) { return ExitStatus::Failure; }
 return match (Server::serveHttps(dispatch(...), router: $table, state: Shelf::samples(),
     listen: '127.0.0.1:18080', identity: 'routes', session: 'routes-persistent',
-    valkey: 'rediss://sessions.example.invalid:6379', sessionNamespace: 'routes_demo', sessionVersion: 2,
+    valkey: 'rediss://sessions.example.invalid:6379', sessionNamespace: 'routes_demo', sessionVersion: 3,
     sessionPassword: 'ROUTES_SESSION_PASSWORD', csrfKey: 'ROUTES_SESSION_CSRF_KEY',
     maxConnections: 4, maxHandlers: 2,
     maxRequestsPerConnection: 50, idleTimeoutMs: 1500,
