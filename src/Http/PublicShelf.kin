@@ -1,0 +1,31 @@
+namespace App\Http;
+
+use Kin\Http\HttpFailure;
+use Kin\Http\Method;
+use Kin\Http\Middleware;
+use Kin\Http\Request;
+use Kin\Http\Response;
+
+#[Json] #[Record] final class PublicShelf
+{
+    public List<String> $titles;
+
+    public static function reject(Request $request): Result<?Response, HttpFailure>
+    {
+        if ($request->url->encodedPath() != '/shelf/public') { return Ok(Response::empty(404)?); }
+        if ($request->method != Method::Get && $request->method != Method::Head) {
+            return Ok((Response::empty(405)?)->withHeader('Allow', 'GET, HEAD')?);
+        }
+        return Ok(null);
+    }
+
+    public static function alphabetical(List<String> $catalog): PublicShelf
+    {
+        return new PublicShelf($catalog->sortBy(fn ($title) => $title));
+    }
+
+    public function respond(String $status, Middleware $policy): Result<Response, HttpFailure>
+    {
+        return $policy->after((Response::json($this)?)->withHeader('X-Shelf-Cache', $status)?);
+    }
+}

@@ -118,6 +118,29 @@ curl -i "$shelf"                 # X-Shelf-Cache: miss
 
 `Cache<PublicShelf>` stores the sorted titles under `routes:shelf:v1:alphabetical`. A hit does not extend the three-second lifetime. If the listener cannot save a freshly computed list, it still serves the list with `X-Shelf-Cache: uncached`. The injected `NoStore` policy sets `Cache-Control: no-store` so clients always ask the listener. Stop it with Ctrl-C. Restarting clears its cache.
 
+### Opt in to shared caching with Valkey
+
+Keep `public-shelf` for local use. The separate [shared listener](bin/shared-shelf.kin) serves the same `GET` and `HEAD` requests on port 18085. Replicas can share the public titles for three seconds. They use `kin:routes_demo_shelf:v1:alphabetical` in Valkey. Choose a distinct cache name per environment and bump `cacheVersion` when the JSON format changes.
+
+To build without a store or password, follow the [Blood package setup](#try-the-same-routes-over-loopback-https), then run `blood pkg add redis --caps Clock,Fs,Net,Random --dry-run` from the Kin compiler root. With Blood 0.0.28 the dry run caches the sources before it exits 3 with `authority approval required`. Leave the manifest unchanged. From the Routes root:
+
+```sh
+kin permissions bin/shared-shelf.kin
+kin bindings bin/shared-shelf.kin
+kin build bin/shared-shelf.kin
+```
+
+The example uses a reserved `.invalid` hostname and an illustrative secret name. For a development store, replace the hostname in the listener and the grant below, then rebuild. Supply `ROUTES_DEMO_VALKEY_PASSWORD` through the host’s secret manager for the default Valkey user. Only the variable name goes in the grant. Blood’s Redis client is experimental and verifies the TLS hostname against system trust roots.
+
+```sh
+./build/shared-shelf --allow-http-listen=127.0.0.1:18085 \
+  --allow-http-cache-read=routes_demo_shelf@http://127.0.0.1:18085 \
+  --allow-http-cache-write=routes_demo_shelf@http://127.0.0.1:18085 \
+  --allow-http-valkey=routes_demo_shelf:v1:ROUTES_DEMO_VALKEY_PASSWORD@rediss://cache.example.invalid:6379
+```
+
+Try `curl -i http://127.0.0.1:18085/shelf/public`. A missing password or grant prevents startup. A failed read returns freshly sorted titles with `X-Shelf-Cache: uncached` and skips the write. Only a confirmed miss attempts a write. A failed write also returns `uncached`, without retrying or switching to a local cache.
+
 ## Preview a book without saving it
 
 `POST /preview/books` reads a nonempty `title` from the body and ordered `tag` fields from the query. The [preview handler](src/Http/BookPreview.kin) never combines the two sources. The offline command accepts a content type after the body and prints only the response status and headers.

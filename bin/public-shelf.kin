@@ -1,41 +1,32 @@
 use App\Http\NoStore;
+use App\Http\PublicShelf;
 use App\Http\Shelf;
 use Kin\Cli\ExitStatus;
 use Kin\Http\Cache;
 use Kin\Http\HttpFailure;
-use Kin\Http\Method;
 use Kin\Http\Middleware;
 use Kin\Http\Request;
 use Kin\Http\Response;
 use Kin\Http\Server;
 
-#[Json] #[Record] final class PublicShelf
-{
-    public List<String> $titles;
-}
-
 #[Effects(Effect::HttpCacheRead, Effect::HttpCacheWrite)]
 function handle(Request $request, List<String> $catalog, Cache<PublicShelf> $cache,
     #[Inject] Middleware $policy): Result<Response, HttpFailure>
 {
-    if ($request->url->encodedPath() != '/shelf/public') { return Response::empty(404); }
-    if ($request->method != Method::Get && $request->method != Method::Head) {
-        return (Response::empty(405)?)->withHeader('Allow', 'GET, HEAD');
-    }
+    $rejected = PublicShelf::reject($request)?;
+    if ($rejected != null) { return Ok($rejected); }
     $key = 'routes:shelf:v1:alphabetical';
     ?PublicShelf $hit = match ($cache->get($key)) {
         Ok($value) => match ($value) { Some($item) => $item, None => null },
         Err($error) => null,
     };
-    if ($hit != null) {
-        return $policy->after((Response::json($hit)?)->withHeader('X-Shelf-Cache', 'hit')?);
-    }
-    $shelf = new PublicShelf($catalog->sortBy(fn ($title) => $title));
+    if ($hit != null) { return $hit->respond('hit', $policy); }
+    $shelf = PublicShelf::alphabetical($catalog);
     $status = match ($cache->put($key, $shelf, ttlSeconds: 3)) {
         Ok($saved) => 'miss',
         Err($error) => 'uncached',
     };
-    return $policy->after((Response::json($shelf)?)->withHeader('X-Shelf-Cache', $status)?);
+    return $shelf->respond($status, $policy);
 }
 
 #[Provide(Middleware::class, NoStore::class)]

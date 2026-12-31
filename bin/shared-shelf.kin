@@ -1,0 +1,43 @@
+use App\Http\NoStore;
+use App\Http\PublicShelf;
+use App\Http\Shelf;
+use Kin\Cli\ExitStatus;
+use Kin\Http\Cache;
+use Kin\Http\HttpFailure;
+use Kin\Http\Middleware;
+use Kin\Http\Request;
+use Kin\Http\Response;
+use Kin\Http\Server;
+
+#[Effects(Effect::HttpCacheRead, Effect::HttpCacheWrite)]
+function handle(Request $request, List<String> $catalog, Cache<PublicShelf> $cache,
+    #[Inject] Middleware $policy): Result<Response, HttpFailure>
+{
+    $rejected = PublicShelf::reject($request)?;
+    if ($rejected != null) { return Ok($rejected); }
+    $key = 'alphabetical';
+    (?PublicShelf, Bool) $result = match ($cache->get($key)) {
+        Ok($value) => match ($value) { Some($item) => ($item, false), None => (null, true) },
+        Err($error) => (null, false),
+    };
+    readonly ($hit, $miss) = $result;
+    if ($hit != null) { return $hit->respond('hit', $policy); }
+    $shelf = PublicShelf::alphabetical($catalog);
+    if (!$miss) { return $shelf->respond('uncached', $policy); }
+    $status = match ($cache->put($key, $shelf, ttlSeconds: 3)) {
+        Ok($saved) => 'miss',
+        Err($error) => 'uncached',
+    };
+    return $shelf->respond($status, $policy);
+}
+
+#[Provide(Middleware::class, NoStore::class)]
+#[Effects(Effect::HttpListen, Effect::HttpValkey, Effect::HttpCacheRead, Effect::HttpCacheWrite)]
+return match (Server::serve(handle(...), state: Shelf::samples(), cache: 'routes_demo_shelf',
+    valkey: 'rediss://cache.example.invalid:6379', cacheVersion: 1, cachePassword: 'ROUTES_DEMO_VALKEY_PASSWORD',
+    listen: '127.0.0.1:18085', maxConnections: 4, maxHandlers: 2,
+    maxRequestsPerConnection: 20, idleTimeoutMs: 5000,
+    maxBodyBytes: 1024, readTimeoutMs: 5000, writeTimeoutMs: 5000, drainTimeoutMs: 3000)) {
+    Ok($served) => ExitStatus::Success,
+    Err($failure) => ExitStatus::Failure,
+};
