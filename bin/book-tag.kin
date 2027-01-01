@@ -1,0 +1,48 @@
+use App\Catalog\Assignment;
+use App\Catalog\BookTagRelation;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteWriteFailure;
+use Kin\IO\Stderr;
+
+#[Effects(Effect::Args, Effect::SqliteWrite, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $action = $args[0] ?? '';
+?Int $position = match (Json::decode<Int>($args[1] ?? '')) {
+    Ok($number) => $number,
+    Err($error) => null,
+};
+readonly $code = $args[2] ?? '';
+?Int $priority = match (Json::decode<Int>($args[3] ?? '')) {
+    Ok($number) => $number,
+    Err($error) => null,
+};
+if ($position == null || $code == '' || $code->byteLength() > 32
+    || ($action != 'attach' && $action != 'detach')
+    || ($args->count() != 3 && !($action == 'attach' && $args->count() == 4 && $priority != null))) {
+    Stderr::write("Usage: book-tag --allow-sqlite-write=catalog=PATH -- attach POSITION CODE [PRIORITY] | detach POSITION CODE\n");
+    return ExitStatus::Usage;
+}
+
+readonly $result = match ($action == 'detach') {
+    true => Sqlite::execute('catalog', BookTagRelation::Tags->detach(parent: $position, target: $code), maxChanges: 1),
+    false => match ($priority) {
+        null => Sqlite::execute('catalog', BookTagRelation::Tags->attach(parent: $position, target: $code), maxChanges: 1),
+        Int $value => Sqlite::execute('catalog', BookTagRelation::Tags->attach(
+            parent: $position, target: $code, pivot: new Assignment($value)), maxChanges: 1),
+    },
+};
+readonly ($ok, $message) = match ($result) {
+    Ok($count) => (true, "Assignments changed: {$count}\n"),
+    Err(SqliteWriteFailure::Constraint) => (false, "Check the book, tag and existing assignment\n"),
+    Err(SqliteWriteFailure::TooManyChanges) => (false, "More than one change required; update rolled back\n"),
+    Err(SqliteWriteFailure::Busy) => (false, "Catalog is busy\n"),
+    Err(SqliteWriteFailure::CommitUnknown) => (false, "Check the catalog before retrying; commit outcome unknown\n"),
+    Err($error) => (false, "Cannot change the tag assignment\n"),
+};
+if (!$ok) {
+    Stderr::write($message);
+    return ExitStatus::Failure;
+}
+echo $message;

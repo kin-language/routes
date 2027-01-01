@@ -217,6 +217,31 @@ The examples below call [new-catalog.py](examples/new-catalog.py) to create an e
 2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all nine as `applied`. The servers and shelf commands never get this grant.
 3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail. The helper creates four lists and adds both books to list `01` in reverse shelf order.
 
+## Attach or detach one tag
+
+[book-tag](bin/book-tag.kin) changes one `(book position, tag code)` pair. Only this command needs the write grant in the example. The [assignment record](src/Catalog/Assignment.kin) carries the priority on both writes and reads.
+
+```sh
+kin permissions bin/book-tag.kin
+kin build bin/book-tag.kin
+kin build bin/book-tags.kin
+(
+  set -eu
+  catalog=$(mktemp -d /dev/shm/routes-assign.XXXXXXXX)
+  trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
+  python3 examples/new-catalog.py "$catalog"
+  write="--allow-sqlite-write=catalog=$catalog/books.db"
+  ./build/book-tag "$write" -- attach 1 garden 3
+  ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- matching garden
+  ./build/book-tag "$write" -- detach 1 garden
+  ./build/book-tag "$write" -- detach 1 garden
+)
+```
+
+The export shows `garden` at priority 3 on *Pride & Prejudice* and priority 1 on *The Secret Garden*. The first `detach` removes only the first book’s assignment. The second reports `Assignments changed: 0`.
+
+Omit the priority on `attach` to use the database default of zero. Both the book and tag must exist. Attaching an existing pair fails and leaves its priority unchanged.
+
 ## Export books with shared tags
 
 [book-tags](bin/book-tags.kin) uses `BelongsToMany` to read books and their tags in one snapshot. The first query orders books by position. The second follows `book_tags.book_position` and `book_tags.tag_code` to load tags in binary code order. An untagged book keeps an empty `tags` array.
