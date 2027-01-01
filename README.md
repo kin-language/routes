@@ -225,6 +225,8 @@ kin build bin/reading-list.kin
 kin build bin/reading-lists.kin
 kin permissions bin/list-counts.kin
 kin build bin/list-counts.kin
+kin permissions bin/list-ranges.kin
+kin build bin/list-ranges.kin
 kin permissions bin/list-manifest.kin
 kin build bin/list-manifest.kin
 kin permissions bin/list-titles.kin
@@ -251,6 +253,7 @@ kin build bin/recent-entries.kin
   # {"items":[{"code":"A","name":"Classics"},{"code":"01","name":"Weekend"}],"resume":[]}
 
   ./build/list-counts "$live" -- 2
+  ./build/list-ranges "$live"
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- 2
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- containing 2
@@ -286,6 +289,21 @@ Pass a book position to [list-counts](bin/list-counts.kin). For book 2, the samp
 `withCount` uses `ReadingListRelation::Entries` twice in one live read. `total` counts every entry. `matching` counts only entries for the requested book, including repeats. An unknown position leaves totals unchanged and gives zero matches on every list.
 
 Only the list rows count toward the 100-row limit. A 101st list fails the command without partial JSON. The command needs only the live read grant because it never loads the entries. `kin permissions` shows both fields under `relationshipCounts`.
+
+### Find the shelf positions each list spans
+
+[list-ranges](bin/list-ranges.kin) uses `withAggregate` to find the lowest and highest `book_position` in each list. List `01` adds book 2 before book 1, but its range still runs from 1 to 2:
+
+```json
+[
+  {"code":"A","name":"Classics","minPosition":null,"maxPosition":null},
+  {"code":"01","name":"Weekend","minPosition":1,"maxPosition":2},
+  {"code":"1","name":"Weekend","minPosition":null,"maxPosition":null},
+  {"code":"a","name":"Weekend","minPosition":null,"maxPosition":null}
+]
+```
+
+An empty list has two `null` values. A list containing only one book has equal endpoints, even if that book appears several times. The same live read grant and 100-list limit apply. `kin permissions` shows both operations and their source column under `relationshipAggregates`.
 
 ### Export every list, including empty ones
 

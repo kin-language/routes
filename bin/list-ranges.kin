@@ -1,0 +1,39 @@
+use App\Catalog\ReadingListRelation;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteFailure;
+use Kin\Database\SqliteLiveFailure;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class ListRange
+{
+    public String $code;
+    public String $name;
+    public ?Int $minPosition;
+    public ?Int $maxPosition;
+}
+
+#[Effects(Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $result = Sqlite::liveAll<ListRange>('catalog', Query::table('reading_lists')
+    ->orderBy('name')->orderBy('code')->withAggregate(
+        minPosition: ReadingListRelation::Entries->min('book_position'),
+        maxPosition: ReadingListRelation::Entries->max('book_position')
+    ), maxRows: 100);
+readonly ($ok, $message) = match ($result) {
+    Ok($rows) => match (Json::encode($rows)) {
+        Ok($json) => (true, $json),
+        Err($error) => (false, 'Cannot encode list ranges'),
+    },
+    Err(SqliteLiveFailure::Busy) => (false, 'Catalog is busy'),
+    Err(SqliteLiveFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
+        true => (false, 'Directory exceeds 100 lists'),
+        false => (false, 'Cannot read list ranges'),
+    },
+};
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+echo $message . "\n";
+return ExitStatus::Success;
