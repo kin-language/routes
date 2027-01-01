@@ -250,6 +250,8 @@ kin build bin/recent-entries.kin
 
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- 2
+  ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- containing 2
+  # [{"code":"01","name":"Weekend","entries":[{"book_position":2}]}]
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- after
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- after Weekend 01
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- before
@@ -280,7 +282,9 @@ The [list manifest](bin/list-manifest.kin) uses `with(entries: ReadingListRelati
 
 Append `-- 2` to see where book 2 appears. `ReadingListRelation::Entries->where('book_position', $position)` filters only the entries. List `01` keeps `[{"book_position":2}]` and the other three lists keep `[]`. Repeated appearances stay in the result. If no entry matches, every list still appears with `entries: []`.
 
-The 900-entry limit counts only matching entries **across all lists**. A 101st list or a 901st matching entry fails the command without partial output. An empty directory returns `[]` and skips the entry query.
+Use `-- containing 2` to omit lists without book 2. `withWhereHas` applies the same filter to both queries in one snapshot. Only list `01` appears in the sample, with its entry for book 2. If the book appears twice in a list, both entries appear under that one list. If no lists match, the command returns `[]`.
+
+The export allows up to 100 selected lists and 900 matching entries **in total**. Exceeding either limit fails the command without partial output. If no lists qualify, Kin skips the entry query.
 
 ### Page through lists with their entries
 

@@ -37,13 +37,20 @@ readonly $args = Args::all();
 readonly $first = $args[0] ?? '';
 readonly $paged = $first == 'after' || $first == 'before';
 readonly $code = $args[2] ?? '';
-?Int $position = match (Json::decode<Int>($first)) {
+readonly $raw = match ($first == 'containing') { true => $args[1] ?? '', false => $first };
+?Int $position = match (Json::decode<Int>($raw)) {
     Ok($number) => $number,
     Err($error) => null,
 };
-if ($paged && $args->count() != 1 && ($args->count() != 3 || $code == '' || $code->byteLength() > 32) ||
-    !$paged && ($args->count() > 1 || ($args->count() == 1 && $position == null))) {
-    Stderr::write("Usage: list-manifest --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- BOOK_POSITION | after|before [NAME CODE]]\n");
+readonly $valid = match ($paged) {
+    true => $args->count() == 1 || ($args->count() == 3 && $code != '' && $code->byteLength() <= 32),
+    false => match ($first == 'containing') {
+        true => $args->count() == 2 && $position != null,
+        false => $args->count() == 0 || ($args->count() == 1 && $position != null),
+    },
+};
+if (!$valid) {
+    Stderr::write("Usage: list-manifest --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- [containing] BOOK_POSITION | after|before [NAME CODE]]\n");
     return ExitStatus::Usage;
 }
 
@@ -61,6 +68,11 @@ $result = Sqlite::readTransaction<ManifestPage, String>('catalog', fn ($tx) {
         return Ok(pageResult($backward->items, $backward->previous));
     }
     if ($position != null) {
+        if ($first == 'containing') {
+            $containing = $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
+                ->withWhereHas(entries: ReadingListRelation::Entries->where('book_position', $position), maxRows: 900), maxRows: 100)?;
+            return Ok(new ManifestPage($containing, []));
+        }
         $matches = $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
             ->with(entries: ReadingListRelation::Entries->where('book_position', $position), maxRows: 900), maxRows: 100)?;
         return Ok(new ManifestPage($matches, []));
