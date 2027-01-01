@@ -1,0 +1,66 @@
+use App\Catalog\ListEntryRelation;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\ReadTransactionFailure;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class ReadingList
+{
+    public String $code;
+    public String $name;
+}
+
+#[Row] #[Json] #[Record] final class Book
+{
+    public Int $position;
+    public String $title;
+}
+
+#[Row] #[Record] final class ListEntry
+{
+    public Int $id;
+    public Option<ReadingList> $readingList;
+    public Option<Book> $book;
+}
+
+#[Json] #[Record] final class Addition
+{
+    public Int $id;
+    public ReadingList $readingList;
+    public Book $book;
+}
+
+#[Effects(Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+$result = Sqlite::readTransaction<List<ListEntry>, String>('catalog', fn ($tx) {
+    $page = $tx->page<ListEntry>(Query::table('list_entries')->orderBy('id')
+        ->with(readingList: ListEntryRelation::ReadingList, maxRows: 10)
+        ->with(book: ListEntryRelation::Book, maxRows: 10), size: 10, before: null)?;
+    return Ok($page->items);
+});
+readonly ($entries, $message) = match ($result) {
+    Ok($rows) => ($rows, ''),
+    Err(ReadTransactionFailure::Busy) => ([], 'Catalog is busy'),
+    Err($error) => ([], 'Cannot read recent entries'),
+};
+if ($message != '') {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+List<Addition> $additions = [];
+foreach ($entries as $entry) {
+    ?ReadingList $list = match ($entry->readingList) { Some($row) => $row, None => null };
+    ?Book $book = match ($entry->book) { Some($row) => $row, None => null };
+    if ($list == null || $book == null) {
+        Stderr::write("Missing list or book for recent entry\n");
+        return ExitStatus::Failure;
+    }
+    $additions = $additions->append(new Addition($entry->id, $list, $book));
+}
+?String $json = match (Json::encode($additions)) { Ok($text) => $text, Err($error) => null };
+if ($json == null) {
+    Stderr::write("Cannot encode recent entries\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;

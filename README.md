@@ -227,6 +227,8 @@ kin permissions bin/list-manifest.kin
 kin build bin/list-manifest.kin
 kin permissions bin/list-titles.kin
 kin build bin/list-titles.kin
+kin permissions bin/recent-entries.kin
+kin build bin/recent-entries.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-list.XXXXXXXX)
@@ -253,6 +255,7 @@ kin build bin/list-titles.kin
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- before
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- before Weekend 1
   ./build/list-titles "$live" --allow-sqlite-read-scope=catalog
+  ./build/recent-entries "$live" --allow-sqlite-read-scope=catalog
 )
 ```
 
@@ -308,6 +311,19 @@ Keep the direction and pass both `resume` values as separate arguments until `re
 ```
 
 Kin reads up to 100 lists, 256 entries and 200 distinct books in at most three queries within one snapshot. A shared book counts once toward the book limit and appears at every matching entry in entry ID order. Exceeding any limit fails the export without partial JSON. `kin permissions` shows the nested path `entries.book`.
+
+### See the last ten additions across lists
+
+[recent-entries](bin/recent-entries.kin) takes the ten highest entry IDs and prints them in ascending order. Each entry shows its list and book, so lists with the same name stay distinguishable. The sample catalog returns:
+
+```json
+[
+  {"id":1,"readingList":{"code":"01","name":"Weekend"},"book":{"position":2,"title":"The Secret Garden"}},
+  {"id":2,"readingList":{"code":"01","name":"Weekend"},"book":{"position":1,"title":"Pride & Prejudice"}}
+]
+```
+
+The command chains two `with` calls on `list_entries`. One follows `list_code` to `reading_lists.code`, the other follows `book_position` to `books.position`. Each reads only the distinct keys on the visible page, in the same snapshot. Repeated additions keep their own IDs. An empty page returns `[]` without reading either related table. If either lookup fails, the command prints no partial JSON.
 
 ## Edit the featured shelf offline
 
