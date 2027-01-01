@@ -34,3 +34,11 @@ with sqlite3.connect(db) as connection:
         ('01', 2),
         ('01', 1),
     ])
+    connection.executemany('INSERT INTO tags (code, label) VALUES (?, ?)', [
+        ('classic', 'Classics'),
+        ('garden', 'Gardens'),
+        ('romance', 'Romance'),
+    ])
+    connection.executemany('INSERT INTO book_tags (book_position, tag_code) VALUES (?, ?)', [
+        (1, 'romance'), (2, 'garden'), (1, 'classic'), (2, 'classic'),
+    ])

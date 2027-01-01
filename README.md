@@ -207,11 +207,38 @@ The [sixth migration](database/migrations/catalog/0006_create_book_credits.kin) 
 
 The [seventh migration](database/migrations/catalog/0007_create_reading_lists.kin) adds named reading lists. `Schema::stringId('code', maxBytes: 32)` requires a code of 1 to 32 UTF-8 bytes. `foreignStringId` gives `list_entries.list_code` the same limit. Deleting a list or a book removes its entries. Each deletion counts against a writer’s `maxChanges` limit, so deleting a book with a credit, a rating and one list entry costs four changes.
 
+The [eighth migration](database/migrations/catalog/0008_create_book_tags.kin) adds `tags` and `book_tags`. A unique index on `(book_position, tag_code)` allows each tag once per book. The reverse index starts with `tag_code`. Deleting a book or tag removes its assignments, each counting as one more change. Reading lists still allow repeated books.
+
 The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
 
-1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all seven migrations as `pending`.
-2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all seven as `applied`. The servers and shelf commands never get this grant.
+1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all eight migrations as `pending`.
+2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all eight as `applied`. The servers and shelf commands never get this grant.
 3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail. The helper creates four lists and adds both books to list `01` in reverse shelf order.
+
+## Export books with shared tags
+
+[book-tags](bin/book-tags.kin) uses `BelongsToMany` to read books and their tags in one snapshot. The first query orders books by position. The second follows `book_tags.book_position` and `book_tags.tag_code` to load tags in binary code order. An untagged book keeps an empty `tags` array.
+
+```sh
+kin permissions bin/book-tags.kin
+kin build bin/book-tags.kin
+(
+  set -eu
+  catalog=$(mktemp -d /dev/shm/routes-tags.XXXXXXXX)
+  trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
+  python3 examples/new-catalog.py "$catalog"
+  ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog
+)
+```
+
+```json
+[
+  {"position":1,"title":"Pride & Prejudice","tags":[{"code":"classic","label":"Classics"},{"code":"romance","label":"Romance"}]},
+  {"position":2,"title":"The Secret Garden","tags":[{"code":"classic","label":"Classics"},{"code":"garden","label":"Gardens"}]}
+]
+```
+
+The sample has three tags and four assignments because both books share `classic`. The export allows 100 books and 900 assignments in total. Exceeding either limit fails the command without partial JSON.
 
 ## Look up a reading list by code
 

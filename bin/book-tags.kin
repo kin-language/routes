@@ -1,0 +1,50 @@
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\ReadTransactionFailure;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteFailure;
+use Kin\IO\Stderr;
+
+enum BookRelation
+{
+    #[BelongsToMany('book_tags.book_position', 'book_tags.tag_code')]
+    case Tags;
+}
+
+#[Row] #[Json] #[Record] final class Tag
+{
+    public String $code;
+    public String $label;
+}
+
+#[Row] #[Json] #[Record] final class TaggedBook
+{
+    public Int $position;
+    public String $title;
+    public List<Tag> $tags;
+}
+
+#[Effects(Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+$result = Sqlite::readTransaction<List<TaggedBook>, String>('catalog', fn ($tx) {
+    return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
+        ->with(tags: BookRelation::Tags, maxRows: 900), maxRows: 100);
+});
+
+readonly ($ok, $message) = match ($result) {
+    Ok($books) => match (Json::encode($books)) {
+        Ok($json) => (true, $json),
+        Err($error) => (false, 'Cannot encode book tags'),
+    },
+    Err(ReadTransactionFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
+        true => (false, 'Export exceeds 100 books or 900 tag assignments'),
+        false => (false, 'Cannot read book tags'),
+    },
+    Err(ReadTransactionFailure::Busy) => (false, 'Catalog is busy'),
+    Err($error) => (false, 'Cannot read book tags'),
+};
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+echo $message . "\n";
+return ExitStatus::Success;

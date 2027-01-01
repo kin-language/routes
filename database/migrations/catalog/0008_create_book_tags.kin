@@ -1,0 +1,14 @@
+use Kin\Database\Schema;
+
+return [
+    Schema::create('tags', [
+        Schema::stringId('code', maxBytes: 32),
+        Schema::text('label'),
+    ]),
+    Schema::create('book_tags', [
+        Schema::foreignId('book_position', 'books', 'position', cascadeDelete: true),
+        Schema::foreignStringId('tag_code', 'tags', 'code', cascadeDelete: true),
+    ]),
+    Schema::unique('book_tags', 'book_tag_pair', ['book_position', 'tag_code']),
+    Schema::index('book_tags', 'books_by_tag', ['tag_code']),
+];
