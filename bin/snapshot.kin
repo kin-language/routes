@@ -1,3 +1,4 @@
+use App\Routing\HttpMethod;
 use App\Routing\Request;
 use App\Routing\RoutePresenter;
 use App\Routing\StatusCode;
@@ -9,13 +10,14 @@ use function App\Routing\demoRouter;
 #[Json] #[Record] final class RouteSnapshot
 {
     #[Count(min: 1, max: 4096)] #[MaxCodePoints(8192)] public List<String> $paths;
-    #[MaxBytes(1048576)] public JsonSubtree $context;
+    public Option<HttpMethod> $method;
+    #[MaxBytes(1048576)] public Option<?JsonSubtree> $context;
 }
 
 #[Json] #[Record] final class SnapshotResult
 {
     #[Count(min: 1, max: 4096)] public List<Int> $statuses;
-    #[MaxBytes(1048576)] public JsonSubtree $context;
+    #[MaxBytes(1048576)] public Option<?JsonSubtree> $context;
 }
 
 #[Pure]
@@ -24,7 +26,8 @@ function snapshot(String $text): Result<String, JsonFailure>
     $input = Json::decode<RouteSnapshot>($text)?;
     $router = demoRouter();
     $status = new RoutePresenter(policy: new StatusCode());
-    $codes = $input->paths->map(fn ($path) => $status->describe($router->resolve(new Request($path))));
+    $method = $input->method ?? HttpMethod::Get;
+    $codes = $input->paths->map(fn ($path) => $status->describe($router->resolve(new Request($path, $method))));
     return Json::encode(new SnapshotResult($codes, $input->context));
 }
 

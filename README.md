@@ -31,7 +31,7 @@ kin build bin/shelf-link.kin
 
 Each book requires a title of 1 to 160 characters. Both formats keep titles exactly as decoded. For optional authors, `#[TrimAscii]` removes leading and trailing ASCII spaces before the 80-character check. A spaces-only author adds no byline. Capitalization, internal spaces and nonbreaking spaces stay intact.
 
-Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. Feedback includes field codes only.
+Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. `FormFeedback::errorsOnly` builds the error codes without taking the submitted fields or a form ID. The command prints only the field map.
 
 For one to eight books, use `--indexed` instead of `first` and `next`. Start at zero and leave no gaps. The command orders rows by index and keeps duplicate books. A repeated leaf in the same row is an error, even if one spelling percent-encodes the brackets.
 
@@ -1042,12 +1042,18 @@ printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/bat
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
-## Keep caller context with GET results
+## Match a batch with optional context
 
-Use [snapshot](bin/snapshot.kin) when a caller needs its own metadata back alongside the status codes. The command matches GET paths offline, keeping duplicates in input order. It copies the `context` object or array verbatim, including internal whitespace, key order, number spelling and escapes.
+The [snapshot command](bin/snapshot.kin) matches paths offline in input order, including duplicates. `method` applies to the whole batch. Its `Option<HttpMethod>` accepts `GET`, `POST` or `DELETE`. Omitting it selects GET; explicit `null` is invalid.
+
+`context` uses `Option<?JsonSubtree>`. Omit it to receive only `statuses`, send `null` to get `null` back, or send an object or array to preserve its internal whitespace, key order, number spelling and escapes.
 
 ```sh
 kin build bin/snapshot.kin
+printf '%s\n' '{"paths":["/books","/health","/missing"],"method":"POST"}' | ./build/snapshot --allow-stdin
+# {"statuses":[200,405,404]}
+printf '%s\n' '{"paths":["/health"],"context":null}' | ./build/snapshot --allow-stdin
+# {"statuses":[200],"context":null}
 printf '%s\n' '{"paths":["/books","/missing","/books"],"context":{ "z": 1.20e+03, "a": "\u0061" }}' | ./build/snapshot --allow-stdin
 # {"statuses":[200,404,200],"context":{ "z": 1.20e+03, "a": "\u0061" }}
 ```

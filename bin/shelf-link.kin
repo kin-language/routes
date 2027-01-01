@@ -64,7 +64,7 @@ if ($fields == null) {
 }
 (?List<ShelfBook>, String) $result = match (readBooks($fields, $indexed)) {
     Ok($input) => ($input, ''),
-    Err($errors) => (null, match (FormFeedback::fromFields('shelf.link', $fields, $errors)) {
+    Err($errors) => (null, match (FormFeedback::errorsOnly($errors)) {
         Ok($feedback) => match (Json::encode($feedback->errors)) { Ok($json) => $json, Err($error) => 'Invalid books' },
         Err($error) => 'Invalid form fields',
     }),
