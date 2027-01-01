@@ -223,6 +223,8 @@ Codes match byte for byte. Three lists share the name Weekend: `01`, `1` and `a`
 kin permissions bin/reading-list.kin
 kin build bin/reading-list.kin
 kin build bin/reading-lists.kin
+kin permissions bin/list-membership.kin
+kin build bin/list-membership.kin
 kin permissions bin/list-counts.kin
 kin build bin/list-counts.kin
 kin permissions bin/list-ranges.kin
@@ -252,6 +254,9 @@ kin build bin/recent-entries.kin
   ./build/reading-lists "$live" -- name before Weekend 1
   # {"items":[{"code":"A","name":"Classics"},{"code":"01","name":"Weekend"}],"resume":[]}
 
+  ./build/list-membership "$live" -- 2
+  ./build/list-membership "$live" -- 2 01
+  # [{"code":"01","name":"Weekend","total":2,"containsBook":true}]
   ./build/list-counts "$live" -- 2
   ./build/list-ranges "$live"
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog
@@ -272,6 +277,21 @@ kin build bin/recent-entries.kin
 The plural [reading-lists command](bin/reading-lists.kin) pages through the directory two lists at a time. Choose `code` or `name`, then `after` to start at the beginning or `before` to start at the end. Keep both arguments and append each `resume` value as a separate argument for the next call. Stop at `[]`. Even when walking backward, each page stays in ascending order.
 
 In code order, `livePage` uses the string primary key directly. The forward `StringPage` gives the last visible code as `next` when more rows follow. In name order, `StringIdCursor<String>` pairs the name with the exact code so ties can span pages. Backward pages use `previous` from the first visible row when earlier rows exist.
+
+### Check which lists contain a book
+
+Pass a book position to [list-membership](bin/list-membership.kin). `withExists` checks whether each list has any entries and whether at least one matches the book. For book 2, the sample returns:
+
+```json
+[
+  {"code":"A","name":"Classics","hasEntries":false,"containsBook":false},
+  {"code":"01","name":"Weekend","hasEntries":true,"containsBook":true},
+  {"code":"1","name":"Weekend","hasEntries":false,"containsBook":false},
+  {"code":"a","name":"Weekend","hasEntries":false,"containsBook":false}
+]
+```
+
+Append a list code to check just that list. `withAggregate` pairs `count()` with `exists()` so you get the total number of entries and the same `containsBook` flag. An empty list returns zero and `false`. An unknown code returns `[]`. Both modes use one live read. The directory allows up to 100 lists; the single-list lookup works even in larger directories.
 
 ### Count a book’s appearances in each list
 

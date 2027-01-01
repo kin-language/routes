@@ -1,0 +1,63 @@
+use App\Catalog\ReadingListRelation;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class ListFlags
+{
+    public String $code;
+    public String $name;
+    public Bool $hasEntries;
+    public Bool $containsBook;
+}
+
+#[Row] #[Json] #[Record] final class ListSummary
+{
+    public String $code;
+    public String $name;
+    public Int $total;
+    public Bool $containsBook;
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $code = $args[1] ?? '';
+?Int $position = match (Json::decode<Int>($args[0] ?? '')) {
+    Ok($number) => $number,
+    Err($error) => null,
+};
+if ($position == null || $args->count() > 2 || ($args->count() == 2 && ($code == '' || $code->byteLength() > 32))) {
+    Stderr::write("Usage: list-membership --allow-sqlite-live-read=catalog=PATH -- BOOK_POSITION [LIST_CODE]\n");
+    return ExitStatus::Usage;
+}
+
+?String $json = null;
+if ($code == '') {
+    $flags = Sqlite::liveAll<ListFlags>('catalog', Query::table('reading_lists')
+        ->orderBy('name')->orderBy('code')->withExists(
+            hasEntries: ReadingListRelation::Entries,
+            containsBook: ReadingListRelation::Entries->where('book_position', $position)
+        ), maxRows: 100);
+    $json = match ($flags) {
+        Ok($rows) => match (Json::encode($rows)) { Ok($text) => $text, Err($error) => null },
+        Err($error) => null,
+    };
+} else {
+    $summary = Sqlite::liveAll<ListSummary>('catalog', Query::table('reading_lists')
+        ->where('code', $code)->withAggregate(
+            total: ReadingListRelation::Entries->count(),
+            containsBook: ReadingListRelation::Entries->where('book_position', $position)->exists()
+        ), maxRows: 1);
+    $json = match ($summary) {
+        Ok($rows) => match (Json::encode($rows)) { Ok($text) => $text, Err($error) => null },
+        Err($error) => null,
+    };
+}
+if ($json == null) {
+    Stderr::write("Cannot read list membership\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;
