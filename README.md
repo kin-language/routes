@@ -40,6 +40,14 @@ For one to eight books, use `--indexed` instead of `first` and `next`. Start at 
 # https://books.example/shelf?book=Emma&book=C%2B%2B&book=Emma
 ```
 
+Inspect the input rules without running the command. `kin inputs` includes every loaded input declaration, so use `jq` to show only the three records defined in this file:
+
+```sh
+kin inputs bin/shelf-link.kin | jq '.[] | select(.file == "bin/shelf-link.kin") | {record, fields}'
+```
+
+`ReadingList` references `ShelfBook` for `first` and `next`. `IndexedShelf` references the same record at `books[*]`, with a count of 1 to 8. Replace `*` with a numeric index when submitting a field, for example `books[0][author]`. Look under `ShelfBook` to see why only the author gets `TrimAscii`.
+
 ## Preview a public URL offline
 
 The [url command](bin/url.kin) matches the encoded path against the demo’s GET routes. It makes no network request. Use public examples only: the command prints the full normalized link, including query values and the fragment.
