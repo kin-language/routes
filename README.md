@@ -375,10 +375,14 @@ kin build bin/add-to-list.kin
   write="--allow-sqlite-write=catalog=$catalog/books.db"
   ./build/add-to-list "$write" -- A 2 4
   ./build/add-to-list "$write" -- A 1
+  ./build/add-to-list "$write" -- A new 'A Room with a View'
+  # Book position: 3, entry ID: 5
 )
 ```
 
 The first command creates two rows: an entry for *The Secret Garden* on list `A` and a four-star rating. The second adds *Pride & Prejudice* without changing its five-star rating. Lists allow repeated entries, so running the second command again adds another copy.
+
+`LIST_CODE new TITLE` creates an unfeatured book and adds it to the list. Each call creates a distinct book, even if the title already exists. The transaction uses `insertGetId` with `column: 'position'` for the book, then passes that position to `ReadingListRelation::Entries->create` and gets the entry’s `id` back. It needs only the existing write grant. The command prints both IDs after commit. If the list doesn’t exist, SQLite rolls back the book too.
 
 ## Look up a reading list by code
 

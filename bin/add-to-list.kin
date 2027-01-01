@@ -2,6 +2,7 @@ use App\Catalog\BookRelation;
 use App\Catalog\ReadingListRelation;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
 use Kin\Database\Sqlite;
 use Kin\Database\SqliteWriteFailure;
 use Kin\Database\TransactionFailure;
@@ -20,34 +21,44 @@ use Kin\IO\Stderr;
 #[Effects(Effect::Args, Effect::SqliteWrite, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
 readonly $code = $args[0] ?? '';
-?Int $position = match (Json::decode<Int>($args[1] ?? '')) {
-    Ok($number) => $number,
-    Err($error) => null,
+readonly $bookArg = $args[1] ?? '';
+readonly $detail = $args[2] ?? '';
+?Int $position = null;
+?Int $stars = null;
+if ($bookArg != 'new') {
+    $position = match (Json::decode<Int>($bookArg)) { Ok($number) => $number, Err($error) => null };
+    $stars = match (Json::decode<Int>($detail)) { Ok($number) => $number, Err($error) => null };
+}
+readonly $valid = match ($bookArg == 'new') {
+    true => $args->count() == 3 && $detail != '',
+    false => $position != null && ($args->count() == 2
+        || ($args->count() == 3 && $stars != null && $stars >= 1 && $stars <= 5)),
 };
-?Int $stars = match (Json::decode<Int>($args[2] ?? '')) {
-    Ok($number) => $number,
-    Err($error) => null,
-};
-if ($code == '' || $code->byteLength() > 32 || $position == null
-    || ($args->count() != 2 && !($args->count() == 3 && $stars != null && $stars >= 1 && $stars <= 5))) {
-    Stderr::write("Usage: add-to-list --allow-sqlite-write=catalog=PATH -- LIST_CODE BOOK_POSITION [FIRST_RATING_1_TO_5]\n");
+if ($code == '' || $code->byteLength() > 32 || !$valid) {
+    Stderr::write("Usage: add-to-list --allow-sqlite-write=catalog=PATH -- LIST_CODE BOOK_POSITION [FIRST_RATING_1_TO_5] | LIST_CODE new TITLE\n");
     return ExitStatus::Usage;
 }
 
-$result = Sqlite::transaction<Int, String>('catalog', fn ($tx) {
+$result = Sqlite::transaction<String, String>('catalog', fn ($tx) {
+    if ($position == null) {
+        $book = $tx->insertGetId(Query::table('books')->insert(title: $detail, featured: 0), column: 'position')?;
+        $entry = $tx->insertGetId(ReadingListRelation::Entries->create(parent: $code, row: new Entry($book)))?;
+        return Ok("Book position: {$book}, entry ID: {$entry}\n");
+    }
     $added = $tx->execute(ReadingListRelation::Entries->create(parent: $code, row: new Entry($position)))?;
-    if ($stars == null) { return Ok($added); }
+    if ($stars == null) { return Ok("Rows created: {$added}\n"); }
     $rated = $tx->execute(BookRelation::Rating->create(parent: $position, row: new Rating($stars)))?;
-    return Ok($added + $rated);
+    $count = $added + $rated;
+    return Ok("Rows created: {$count}\n");
 }, maxChanges: 2);
 readonly ($ok, $message) = match ($result) {
-    Ok($count) => (true, "Rows created: {$count}\n"),
+    Ok($summary) => (true, $summary),
     Err(TransactionFailure::Database($error)) => match ($error) {
         SqliteWriteFailure::Constraint => (false, "Check the list and book. A first rating requires an unrated book.\n"),
         SqliteWriteFailure::Busy => (false, "Catalog is busy\n"),
         SqliteWriteFailure::CommitUnknown => (false, "Check the catalog before retrying; commit outcome unknown\n"),
         SqliteWriteFailure::TooManyChanges => (false, "More than two changes required; rolled back\n"),
-        SqliteWriteFailure::TooLarge => (false, "List code exceeds the binding limit\n"),
+        SqliteWriteFailure::TooLarge => (false, "List code or title exceeds the binding limit\n"),
         SqliteWriteFailure::Query => (false, "Cannot add the book to the list\n"),
         SqliteWriteFailure::Io => (false, "Catalog storage unavailable\n"),
     },
