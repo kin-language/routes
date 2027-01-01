@@ -1,0 +1,7 @@
+namespace App\Catalog;
+
+enum ReadingListRelation
+{
+    #[HasMany('reading_lists.code', 'list_entries.list_code')]
+    case Entries;
+}

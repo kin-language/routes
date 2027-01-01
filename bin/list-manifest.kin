@@ -1,0 +1,44 @@
+use App\Catalog\ReadingListRelation;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\ReadTransactionFailure;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteFailure;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class ListEntry
+{
+    public Int $book_position;
+}
+
+#[Row] #[Json] #[Record] final class ReadingList
+{
+    public String $code;
+    public String $name;
+    public List<ListEntry> $entries;
+}
+
+#[Effects(Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+$result = Sqlite::readTransaction<List<ReadingList>, String>('catalog', fn ($tx) {
+    return $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
+        ->with(entries: ReadingListRelation::Entries, maxRows: 900), maxRows: 100);
+});
+
+readonly ($ok, $message) = match ($result) {
+    Ok($lists) => match (Json::encode($lists)) {
+        Ok($json) => (true, $json),
+        Err($error) => (false, 'Cannot encode the list manifest'),
+    },
+    Err(ReadTransactionFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
+        true => (false, 'Manifest exceeds 100 lists or 900 total entries'),
+        false => (false, 'Cannot read the list manifest'),
+    },
+    Err(ReadTransactionFailure::Busy) => (false, 'Catalog is busy'),
+    Err($error) => (false, 'Cannot read the list manifest'),
+};
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+echo $message . "\n";
+return ExitStatus::Success;

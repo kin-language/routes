@@ -223,6 +223,8 @@ Codes match byte for byte. Three lists share the name Weekend: `01`, `1` and `a`
 kin permissions bin/reading-list.kin
 kin build bin/reading-list.kin
 kin build bin/reading-lists.kin
+kin permissions bin/list-manifest.kin
+kin build bin/list-manifest.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-list.XXXXXXXX)
@@ -241,6 +243,8 @@ kin build bin/reading-lists.kin
   # {"items":[{"code":"1","name":"Weekend"},{"code":"a","name":"Weekend"}],"resume":["Weekend","1"]}
   ./build/reading-lists "$live" -- name before Weekend 1
   # {"items":[{"code":"A","name":"Classics"},{"code":"01","name":"Weekend"}],"resume":[]}
+
+  ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog
 )
 ```
 
@@ -249,6 +253,21 @@ kin build bin/reading-lists.kin
 The plural [reading-lists command](bin/reading-lists.kin) pages through the directory two lists at a time. Choose `code` or `name`, then `after` to start at the beginning or `before` to start at the end. Keep both arguments and append each `resume` value as a separate argument for the next call. Stop at `[]`. Even when walking backward, each page stays in ascending order.
 
 In code order, `livePage` uses the string primary key directly. The forward `StringPage` gives the last visible code as `next` when more rows follow. In name order, `StringIdCursor<String>` pairs the name with the exact code so ties can span pages. Backward pages use `previous` from the first visible row when earlier rows exist.
+
+### Export every list, including empty ones
+
+The [list manifest](bin/list-manifest.kin) uses `with(entries: ReadingListRelation::Entries, maxRows: 900)` inside `readTransaction`. It reads up to 100 lists by name, breaking ties by code. One more query loads their entries in entry ID order from the same snapshot. The manifest uses the [same relationship](src/Catalog/ReadingListRelation.kin) as `reading-list`, but keeps one JSON object per list, even when it has no books.
+
+```json
+[
+  {"code":"A","name":"Classics","entries":[]},
+  {"code":"01","name":"Weekend","entries":[{"book_position":2},{"book_position":1}]},
+  {"code":"1","name":"Weekend","entries":[]},
+  {"code":"a","name":"Weekend","entries":[]}
+]
+```
+
+The 900-entry limit applies **across all lists**. A 101st list or a 901st entry fails the command without partial output. An empty directory returns `[]` and skips the entry query.
 
 ## Edit the featured shelf offline
 
