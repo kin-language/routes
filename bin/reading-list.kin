@@ -1,0 +1,35 @@
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class ReadingEntry
+{
+    public String $name;
+    public String $title;
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $code = $args[0] ?? '';
+if ($args->count() != 1 || $code == '' || $code->byteLength() > 32) {
+    Stderr::write("Usage: reading-list --allow-sqlite-live-read=catalog=PATH -- CODE (1 to 32 UTF-8 bytes)\n");
+    return ExitStatus::Usage;
+}
+
+readonly $entries = Sqlite::liveAll<ReadingEntry>('catalog', Query::table('list_entries')
+    ->join('reading_lists', 'list_entries.list_code', 'reading_lists.code')
+    ->join('books', 'list_entries.book_position', 'books.position')
+    ->where('reading_lists.code', $code)->orderBy('list_entries.id')
+    ->select(name: 'reading_lists.name', title: 'books.title'), maxRows: 100);
+?String $json = match ($entries) {
+    Ok($rows) => match (Json::encode($rows)) { Ok($text) => $text, Err($error) => null },
+    Err($error) => null,
+};
+if ($json == null) {
+    Stderr::write("Cannot read the reading list\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;

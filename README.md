@@ -203,13 +203,33 @@ The [fourth migration](database/migrations/catalog/0004_add_event_type.kin) adds
 
 The [fifth migration](database/migrations/catalog/0005_index_featured_titles.kin) adds `books_featured_titles` on `featured DESC, title ASC, position ASC`. `Schema::desc('featured')` puts featured books first in the index. Within `featured = 1`, the remaining keys match `/shelf/titles` in order, including the position tie-breaker. The query still orders both keys explicitly.
 
-The [sixth migration](database/migrations/catalog/0006_create_book_credits.kin) adds an optional byline per book. A unique index on `book_credits.book_position` keeps the shelf at one row per book. Deleting a book also deletes its credit and rating when present. Each deletion counts against a writer’s `maxChanges` limit, so a book with both costs three changes.
+The [sixth migration](database/migrations/catalog/0006_create_book_credits.kin) adds an optional byline per book. A unique index on `book_credits.book_position` keeps the shelf at one row per book. Deleting a book also deletes its credit and rating when present.
+
+The [seventh migration](database/migrations/catalog/0007_create_reading_lists.kin) adds named reading lists. `Schema::stringId('code', maxBytes: 32)` requires a code of 1 to 32 UTF-8 bytes. `foreignStringId` gives `list_entries.list_code` the same limit. Deleting a list or a book removes its entries. Each deletion counts against a writer’s `maxChanges` limit, so deleting a book with a credit, a rating and one list entry costs four changes.
 
 The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
 
-1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all six migrations as `pending`.
-2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all six as `applied`. The servers and shelf commands never get this grant.
-3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail.
+1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all seven migrations as `pending`.
+2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all seven as `applied`. The servers and shelf commands never get this grant.
+3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail. The helper adds both to the Weekend list in reverse shelf order.
+
+## Look up a reading list by code
+
+The [reading-list command](bin/reading-list.kin) joins entries to lists by string code and to books by integer position. Codes match byte for byte. The sample list uses `01`, so `1` returns `[]`, just like an empty list.
+
+```sh
+kin build bin/reading-list.kin
+(
+  set -eu
+  catalog=$(mktemp -d /dev/shm/routes-list.XXXXXXXX)
+  trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
+  python3 examples/new-catalog.py "$catalog"
+  ./build/reading-list --allow-sqlite-live-read="catalog=$catalog/books.db" -- 01
+  # [{"name":"Weekend","title":"The Secret Garden"},{"name":"Weekend","title":"Pride & Prejudice"}]
+)
+```
+
+Entries follow `list_entries.id`, so a book can appear more than once. The joined query returns up to 100 entries and fails without partial output above that limit. Kin’s `livePage` requires a single table and an integer ID as the final sort key. You can page `list_entries` by `list_code` then `id`, but you can’t page `reading_lists` by `code` alone.
 
 ## Edit the featured shelf offline
 

@@ -24,3 +24,8 @@ with sqlite3.connect(db) as connection:
     ])
     connection.execute('INSERT INTO book_ratings (book_position, stars) VALUES (1, 5)')
     connection.execute('INSERT INTO book_credits (book_position, byline) VALUES (1, ?)', ('Jane Austen',))
+    connection.execute('INSERT INTO reading_lists (code, name) VALUES (?, ?)', ('01', 'Weekend'))
+    connection.executemany('INSERT INTO list_entries (list_code, book_position) VALUES (?, ?)', [
+        ('01', 2),
+        ('01', 1),
+    ])

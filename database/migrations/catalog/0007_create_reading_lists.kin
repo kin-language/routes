@@ -1,0 +1,15 @@
+use Kin\Database\Schema;
+
+return [
+    Schema::create('reading_lists', [
+        Schema::stringId('code', maxBytes: 32),
+        Schema::text('name'),
+    ]),
+    Schema::create('list_entries', [
+        Schema::id('id'),
+        Schema::foreignStringId('list_code', 'reading_lists', 'code', cascadeDelete: true),
+        Schema::foreignId('book_position', 'books', 'position', cascadeDelete: true),
+    ]),
+    Schema::index('list_entries', 'entries_by_list', ['list_code', 'id']),
+    Schema::index('list_entries', 'entries_by_book', ['book_position']),
+];
