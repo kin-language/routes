@@ -1,0 +1,40 @@
+use App\Catalog\BookTagRelation;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class Book
+{
+    public Int $position;
+    public String $title;
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $mode = $args[0] ?? '';
+readonly $code = $args[1] ?? '';
+if ($args->count() != 2 || ($mode != 'with' && $mode != 'without') || $code == '' || $code->byteLength() > 32) {
+    Stderr::write("Usage: tag-highlights --allow-sqlite-live-read=catalog=PATH -- with|without TAG_CODE\n");
+    return ExitStatus::Usage;
+}
+
+readonly $result = match ($mode == 'with') {
+    true => Sqlite::liveAll<Book>('catalog', Query::table('books')
+        ->whereHas(BookTagRelation::Tags->where('code', $code)->where('label', '!=', '')->wherePivot('priority', '>', 0))
+        ->orderBy('position'), maxRows: 100),
+    false => Sqlite::liveAll<Book>('catalog', Query::table('books')
+        ->whereDoesntHave(BookTagRelation::Tags->where('code', $code)->where('label', '!=', '')->wherePivot('priority', '>', 0))
+        ->orderBy('position'), maxRows: 100),
+};
+?String $json = match ($result) {
+    Ok($rows) => match (Json::encode($rows)) { Ok($text) => $text, Err($error) => null },
+    Err($error) => null,
+};
+if ($json == null) {
+    Stderr::write("Cannot read tag highlights\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;

@@ -224,6 +224,8 @@ The examples below call [new-catalog.py](examples/new-catalog.py) to create an e
 ```sh
 kin permissions bin/book-tags.kin
 kin build bin/book-tags.kin
+kin permissions bin/tag-highlights.kin
+kin build bin/tag-highlights.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-tags.XXXXXXXX)
@@ -231,6 +233,8 @@ kin build bin/book-tags.kin
   python3 examples/new-catalog.py "$catalog"
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- highlighted
+  ./build/tag-highlights --allow-sqlite-live-read=catalog="$catalog/books.db" -- with classic
+  ./build/tag-highlights --allow-sqlite-live-read=catalog="$catalog/books.db" -- without classic
 )
 ```
 
@@ -253,6 +257,10 @@ The second command keeps tags with a nonempty label and a positive assignment pr
 ```
 
 Both modes keep books with no matching tags. The export allows 100 books and 900 matching assignments in total. Exceeding either limit fails the command without partial JSON.
+
+The last two commands use [tag-highlights](bin/tag-highlights.kin) to filter the books themselves. `with classic` returns only *Pride & Prejudice*. `without classic` returns only *The Secret Garden*: its positive priority belongs to `garden`, not `classic`. The requested code, nonempty label and positive priority must all match the same assignment.
+
+`whereHas` and `whereDoesntHave` each run a single query and return up to 100 books with just `position` and `title`. An assignment pointing to a missing tag never counts as a match. In contrast, `book-tags -- highlighted` fails if it needs to load a missing tag with positive priority.
 
 ## Look up a reading list by code
 

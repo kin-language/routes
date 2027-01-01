@@ -1,3 +1,4 @@
+use App\Catalog\BookTagRelation;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Database\Query;
@@ -5,12 +6,6 @@ use Kin\Database\ReadTransactionFailure;
 use Kin\Database\Sqlite;
 use Kin\Database\SqliteFailure;
 use Kin\IO\Stderr;
-
-enum BookRelation
-{
-    #[BelongsToMany('book_tags.book_position', 'book_tags.tag_code')]
-    case Tags;
-}
 
 #[Row] #[Json] #[Record] final class Tag
 {
@@ -36,12 +31,12 @@ if ($args->count() > 1 || ($args->count() == 1 && !$highlighted)) {
 $result = Sqlite::readTransaction<List<TaggedBook>, String>('catalog', fn ($tx) {
     if ($highlighted) {
         return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
-            ->with(tags: BookRelation::Tags
+            ->with(tags: BookTagRelation::Tags
                 ->where('label', '!=', '')->wherePivot('priority', '>', 0)
                 ->orderByPivotDesc('priority')->orderBy('label'), maxRows: 900), maxRows: 100);
     }
     return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
-        ->with(tags: BookRelation::Tags, maxRows: 900), maxRows: 100);
+        ->with(tags: BookTagRelation::Tags, maxRows: 900), maxRows: 100);
 });
 
 readonly ($ok, $message) = match ($result) {

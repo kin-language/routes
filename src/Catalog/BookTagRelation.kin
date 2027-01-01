@@ -1,0 +1,7 @@
+namespace App\Catalog;
+
+enum BookTagRelation
+{
+    #[BelongsToMany('book_tags.book_position', 'book_tags.tag_code')]
+    case Tags;
+}
