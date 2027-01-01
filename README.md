@@ -221,13 +221,15 @@ Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change
 
 The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It lists featured and available books, then uses `join` to show available books with at least four stars, highest rating first and shelf position first within ties. If any list exceeds 100 books, the command exits 1 without printing a partial report.
 
+`Featured without five stars` lists featured copies that are unrated or have one to four stars. After `leftJoin` matches ratings by book position, `onValue('book_ratings.stars', 5)` makes only a five-star rating count as a match. `whereNull('book_ratings.book_position')` then keeps the unmatched copies. A five-star rating on another copy of the same title doesn't hide them.
+
 `Available picks missing a byline` lists books to credit before featuring them, in shelf order. The inner `whereIn('stars', [4, 5])` selects highly rated book positions. The outer `whereIn` keeps available books at those positions, and `whereNotExists` excludes any with a matching credit. A credit for another copy of the same title doesn't count.
 
 `Available by rating` groups rated, available books by stars and counts books in each group. For example, `5/5: 3, 2/5: 1, 4/5: 1` means three five-star books and one each at two and four stars. `orderByDesc('books')` puts the largest groups first. Kin breaks ties by ascending star value. `maxRows: 5` limits groups, not books, because the catalog allows ratings from 1 to 5. With no rated books available, the line shows `none`.
 
 `Available without ratings` counts available books that still need a rating. `$tx->scalar` uses `leftJoin` and `whereNull('book_ratings.book_position')` to keep only books with no matching rating. `count()` counts those rows, including books with duplicate titles. Counting the missing column instead would always give zero.
 
-Check `Duplicate titles` before editing a book by title. The report groups the whole catalog by exact title, then `having('copies', '>=', 2)` keeps only titles with multiple copies. A featured copy and an available copy count together. The most frequent titles come first, with ties in binary title order. All seven reads share one `Sqlite::readTransaction`, so the counts and lists see the same committed shelf.
+Check `Duplicate titles` before editing a book by title. The report groups the whole catalog by exact title, then `having('copies', '>=', 2)` keeps only titles with multiple copies. A featured copy and an available copy count together. The most frequent titles come first, with ties in binary title order. All eight reads share one `Sqlite::readTransaction`, so the counts and lists see the same committed shelf.
 
 Both commands need `book_ratings` from migration 3. The report also needs `book_credits` from migration 6. `kin permissions` shows the join keys and lists both nested tables under `subqueryTables` for the byline check. The joins and subqueries need no extra grants.
 
@@ -263,6 +265,7 @@ kin build bin/feature.kin
   ./build/featured "$live"
   ./build/shelf-report "$live" --allow-sqlite-read-scope=catalog
   # Featured (1): The Secret Garden
+  # Featured without five stars (1): The Secret Garden
   # Available (1): Pride & Prejudice
   # Available with 4+ stars (1): Pride & Prejudice
   # Available picks missing a byline (0): none
