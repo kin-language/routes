@@ -211,25 +211,41 @@ The examples below call [new-catalog.py](examples/new-catalog.py) to create an e
 
 1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all seven migrations as `pending`.
 2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all seven as `applied`. The servers and shelf commands never get this grant.
-3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail. The helper adds both to the Weekend list in reverse shelf order.
+3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail. The helper creates four lists and adds both books to list `01` in reverse shelf order.
 
 ## Look up a reading list by code
 
-The [reading-list command](bin/reading-list.kin) joins entries to lists by string code and to books by integer position. Codes match byte for byte. The sample list uses `01`, so `1` returns `[]`, just like an empty list.
+The [reading-list command](bin/reading-list.kin) joins entries to lists by string code and to books by integer position. Codes match byte for byte. Three lists share the name Weekend: `01`, `1` and `a`. Only `01` has books.
 
 ```sh
 kin build bin/reading-list.kin
+kin build bin/reading-lists.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-list.XXXXXXXX)
   trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
   python3 examples/new-catalog.py "$catalog"
-  ./build/reading-list --allow-sqlite-live-read="catalog=$catalog/books.db" -- 01
+  live="--allow-sqlite-live-read=catalog=$catalog/books.db"
+  ./build/reading-list "$live" -- 01
   # [{"name":"Weekend","title":"The Secret Garden"},{"name":"Weekend","title":"Pride & Prejudice"}]
+
+  ./build/reading-lists "$live" -- code after
+  # {"items":[{"code":"01","name":"Weekend"},{"code":"1","name":"Weekend"}],"resume":["1"]}
+  ./build/reading-lists "$live" -- code after 1
+  # {"items":[{"code":"A","name":"Classics"},{"code":"a","name":"Weekend"}],"resume":[]}
+
+  ./build/reading-lists "$live" -- name before
+  # {"items":[{"code":"1","name":"Weekend"},{"code":"a","name":"Weekend"}],"resume":["Weekend","1"]}
+  ./build/reading-lists "$live" -- name before Weekend 1
+  # {"items":[{"code":"A","name":"Classics"},{"code":"01","name":"Weekend"}],"resume":[]}
 )
 ```
 
-Entries follow `list_entries.id`, so a book can appear more than once. The joined query returns up to 100 entries and fails without partial output above that limit. Kin’s `livePage` requires a single table and an integer ID as the final sort key. You can page `list_entries` by `list_code` then `id`, but you can’t page `reading_lists` by `code` alone.
+`reading-list` returns books in `list_entries.id` order, so a book can appear more than once. The joined query fails without partial output above 100 entries.
+
+The plural [reading-lists command](bin/reading-lists.kin) pages through the directory two lists at a time. Choose `code` or `name`, then `after` to start at the beginning or `before` to start at the end. Keep both arguments and append each `resume` value as a separate argument for the next call. Stop at `[]`. Even when walking backward, each page stays in ascending order.
+
+In code order, `livePage` uses the string primary key directly. The forward `StringPage` gives the last visible code as `next` when more rows follow. In name order, `StringIdCursor<String>` pairs the name with the exact code so ties can span pages. Backward pages use `previous` from the first visible row when earlier rows exist.
 
 ## Edit the featured shelf offline
 

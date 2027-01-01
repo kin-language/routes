@@ -1,0 +1,79 @@
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\Database\StringIdCursor;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class ReadingList
+{
+    public String $code;
+    public String $name;
+}
+
+#[Json] #[Record] final class DirectoryPage
+{
+    public List<ReadingList> $items;
+    public List<String> $resume;
+}
+
+function byCode(List<ReadingList> $items, ?String $code): DirectoryPage
+{
+    if ($code == null) { return new DirectoryPage($items, []); }
+    return new DirectoryPage($items, [$code]);
+}
+
+function byName(List<ReadingList> $items, ?StringIdCursor<String> $cursor): DirectoryPage
+{
+    if ($cursor == null) { return new DirectoryPage($items, []); }
+    return new DirectoryPage($items, [$cursor->value, $cursor->id]);
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $order = $args[0] ?? '';
+readonly $direction = $args[1] ?? '';
+readonly $size = $args->count();
+?String $code = null;
+if ($size > 2) { $code = $args->last() ?? ''; }
+if (($order != 'code' && $order != 'name') || ($direction != 'after' && $direction != 'before') ||
+    ($size != 2 && $size != match ($order == 'code') { true => 3, false => 4 }) ||
+    ($code != null && ($code == '' || $code->byteLength() > 32))) {
+    Stderr::write("Usage: reading-lists --allow-sqlite-live-read=catalog=PATH -- code after|before [CODE] or name after|before [NAME CODE]\n");
+    return ExitStatus::Usage;
+}
+
+?DirectoryPage $page = null;
+if ($order == 'code') {
+    $page = match ($direction == 'before') {
+        true => match (Sqlite::livePage<ReadingList>('catalog', Query::table('reading_lists')->orderBy('code'), size: 2, before: $code)) {
+            Ok($p) => byCode($p->items, $p->previous), Err($error) => null,
+        },
+        false => match (Sqlite::livePage<ReadingList>('catalog', Query::table('reading_lists')->orderBy('code'), size: 2, after: $code)) {
+            Ok($p) => byCode($p->items, $p->next), Err($error) => null,
+        },
+    };
+} else {
+    ?StringIdCursor<String> $cursor = null;
+    if ($code != null) { $cursor = new StringIdCursor($args[2] ?? '', $code); }
+    $page = match ($direction == 'before') {
+        true => match (Sqlite::livePage<ReadingList>('catalog', Query::table('reading_lists')
+            ->orderBy('name')->orderBy('code'), size: 2, before: $cursor)) {
+            Ok($p) => byName($p->items, $p->previous), Err($error) => null,
+        },
+        false => match (Sqlite::livePage<ReadingList>('catalog', Query::table('reading_lists')
+            ->orderBy('name')->orderBy('code'), size: 2, after: $cursor)) {
+            Ok($p) => byName($p->items, $p->next), Err($error) => null,
+        },
+    };
+}
+?String $json = match ($page) {
+    DirectoryPage $value => match (Json::encode($value)) { Ok($text) => $text, Err($error) => null },
+    null => null,
+};
+if ($json == null) {
+    Stderr::write("Cannot read the list directory\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;
