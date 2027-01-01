@@ -1,4 +1,5 @@
 use App\Catalog\ReadingListRelation;
+use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Database\Query;
 use Kin\Database\ReadTransactionFailure;
@@ -18,8 +19,22 @@ use Kin\IO\Stderr;
     public List<ListEntry> $entries;
 }
 
-#[Effects(Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+?Int $position = match (Json::decode<Int>($args[0] ?? '')) {
+    Ok($number) => $number,
+    Err($error) => null,
+};
+if ($args->count() > 1 || ($args->count() == 1 && $position == null)) {
+    Stderr::write("Usage: list-manifest --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- BOOK_POSITION]\n");
+    return ExitStatus::Usage;
+}
+
 $result = Sqlite::readTransaction<List<ReadingList>, String>('catalog', fn ($tx) {
+    if ($position != null) {
+        return $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
+            ->with(entries: ReadingListRelation::Entries->where('book_position', $position), maxRows: 900), maxRows: 100);
+    }
     return $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
         ->with(entries: ReadingListRelation::Entries, maxRows: 900), maxRows: 100);
 });
