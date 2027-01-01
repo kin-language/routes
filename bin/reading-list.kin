@@ -1,15 +1,10 @@
+use App\Catalog\ListEntryRelation;
 use App\Catalog\ReadingListRelation;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Database\Query;
 use Kin\Database\Sqlite;
 use Kin\IO\Stderr;
-
-enum ListEntryRelation
-{
-    #[BelongsTo('list_entries.book_position', 'books.position')]
-    case Book;
-}
 
 #[Row] #[Json] #[Record] final class ReadingEntry
 {

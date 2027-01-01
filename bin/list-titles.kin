@@ -1,0 +1,83 @@
+use App\Catalog\ListEntryRelation;
+use App\Catalog\ReadingListRelation;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\ReadTransactionFailure;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteFailure;
+use Kin\IO\Stderr;
+
+#[Row] #[Record] final class Book
+{
+    public String $title;
+    public Int $featured;
+}
+
+#[Row] #[Record] final class ListEntry
+{
+    public Int $book_position;
+    public Option<Book> $book;
+}
+
+#[Row] #[Record] final class ReadingList
+{
+    public String $code;
+    public String $name;
+    public List<ListEntry> $entries;
+}
+
+#[Json] #[Record] final class Title
+{
+    public Int $position;
+    public String $title;
+    public Bool $featured;
+}
+
+#[Json] #[Record] final class TitleList
+{
+    public String $code;
+    public String $name;
+    public List<Title> $books;
+}
+
+#[Effects(Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+$result = Sqlite::readTransaction<List<ReadingList>, String>('catalog', fn ($tx) {
+    return $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')->with(
+        entries: ReadingListRelation::Entries->orderBy('id')->with(
+            book: ListEntryRelation::Book, maxRows: 200),
+        maxRows: 256), maxRows: 100);
+});
+
+readonly ($lists, $message) = match ($result) {
+    Ok($rows) => ($rows, ''),
+    Err(ReadTransactionFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
+        true => ([], 'Export exceeds 100 lists, 256 entries or 200 distinct books'),
+        false => ([], 'Cannot read list titles'),
+    },
+    Err(ReadTransactionFailure::Busy) => ([], 'Catalog is busy'),
+    Err($error) => ([], 'Cannot read list titles'),
+};
+if ($message != '') {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+List<TitleList> $output = [];
+foreach ($lists as $list) {
+    List<Title> $books = [];
+    foreach ($list->entries as $entry) {
+        ?Book $book = match ($entry->book) { Some($value) => $value, None => null };
+        if ($book == null) {
+            Stderr::write("Missing book for list entry\n");
+            return ExitStatus::Failure;
+        }
+        $books = $books->append(new Title($entry->book_position, $book->title, $book->featured == 1));
+    }
+    $output = $output->append(new TitleList($list->code, $list->name, $books));
+}
+?String $json = match (Json::encode($output)) { Ok($text) => $text, Err($error) => null };
+if ($json == null) {
+    Stderr::write("Cannot encode list titles\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;

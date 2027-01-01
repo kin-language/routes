@@ -1,0 +1,7 @@
+namespace App\Catalog;
+
+enum ListEntryRelation
+{
+    #[BelongsTo('list_entries.book_position', 'books.position')]
+    case Book;
+}

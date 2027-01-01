@@ -225,6 +225,8 @@ kin build bin/reading-list.kin
 kin build bin/reading-lists.kin
 kin permissions bin/list-manifest.kin
 kin build bin/list-manifest.kin
+kin permissions bin/list-titles.kin
+kin build bin/list-titles.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-list.XXXXXXXX)
@@ -250,6 +252,7 @@ kin build bin/list-manifest.kin
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- after Weekend 01
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- before
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- before Weekend 1
+  ./build/list-titles "$live" --allow-sqlite-read-scope=catalog
 )
 ```
 
@@ -287,6 +290,24 @@ Instead of a book position, pass `after` or `before` to read two lists at a time
 Keep the direction and pass both `resume` values as separate arguments until `resume` is empty. The code distinguishes lists named Weekend. Each call takes a fresh snapshot, so a rename between calls can move a list across the cursor.
 
 `$tx->page` with a final `->with(...)` loads entries only for visible lists. Two lists leave room for 998 entries in the 1,000-row transaction budget. A 999th entry on the page fails the command without partial output. Kin checks for another list without charging its row or bytes to this page or fetching its entries.
+
+### Export lists with book titles and featured status
+
+[list-titles](bin/list-titles.kin) nests `->with(book: ListEntryRelation::Book, maxRows: 200)` on `ReadingListRelation::Entries`. It uses the same two relationships as `reading-list` and keeps empty lists. The sample catalog returns:
+
+```json
+[
+  {"code":"A","name":"Classics","books":[]},
+  {"code":"01","name":"Weekend","books":[
+    {"position":2,"title":"The Secret Garden","featured":false},
+    {"position":1,"title":"Pride & Prejudice","featured":true}
+  ]},
+  {"code":"1","name":"Weekend","books":[]},
+  {"code":"a","name":"Weekend","books":[]}
+]
+```
+
+Kin reads up to 100 lists, 256 entries and 200 distinct books in at most three queries within one snapshot. A shared book counts once toward the book limit and appears at every matching entry in entry ID order. Exceeding any limit fails the export without partial JSON. `kin permissions` shows the nested path `entries.book`.
 
 ## Edit the featured shelf offline
 
