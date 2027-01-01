@@ -209,10 +209,12 @@ The [seventh migration](database/migrations/catalog/0007_create_reading_lists.ki
 
 The [eighth migration](database/migrations/catalog/0008_create_book_tags.kin) adds `tags` and `book_tags`. A unique index on `(book_position, tag_code)` allows each tag once per book. The reverse index starts with `tag_code`. Deleting a book or tag removes its assignments, each counting as one more change. Reading lists still allow repeated books.
 
+The [ninth migration](database/migrations/catalog/0009_add_tag_priority.kin) adds `priority` to each book-tag assignment. Existing assignments and new ones without an explicit priority start at zero. A positive priority highlights the tag on that book only.
+
 The examples below call [new-catalog.py](examples/new-catalog.py) to create an empty `books.db` and enable write-ahead logging (WAL). The helper refuses an existing file. Use a new directory for each example.
 
-1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all eight migrations as `pending`.
-2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all eight as `applied`. The servers and shelf commands never get this grant.
+1. `kin migrate status catalog` uses `--allow-sqlite-live-read` and lists all nine migrations as `pending`.
+2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all nine as `applied`. The servers and shelf commands never get this grant.
 3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail. The helper creates four lists and adds both books to list `01` in reverse shelf order.
 
 ## Export books with shared tags
@@ -228,8 +230,11 @@ kin build bin/book-tags.kin
   trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
   python3 examples/new-catalog.py "$catalog"
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog
+  ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- highlighted
 )
 ```
+
+The first command returns all assignments:
 
 ```json
 [
@@ -238,7 +243,16 @@ kin build bin/book-tags.kin
 ]
 ```
 
-The sample has three tags and four assignments because both books share `classic`. The export allows 100 books and 900 assignments in total. Exceeding either limit fails the command without partial JSON.
+The second command keeps tags with a nonempty label and a positive assignment priority. `where` checks `tags.label`, while `wherePivot` checks `book_tags.priority`. `orderByPivotDesc` puts higher priorities first, then `orderBy` sorts by label. Kin breaks ties by tag code. Both books share `classic`, but only the first highlights it:
+
+```json
+[
+  {"position":1,"title":"Pride & Prejudice","tags":[{"code":"romance","label":"Romance"},{"code":"classic","label":"Classics"}]},
+  {"position":2,"title":"The Secret Garden","tags":[{"code":"garden","label":"Gardens"}]}
+]
+```
+
+Both modes keep books with no matching tags. The export allows 100 books and 900 matching assignments in total. Exceeding either limit fails the command without partial JSON.
 
 ## Look up a reading list by code
 

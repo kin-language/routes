@@ -1,0 +1,3 @@
+use Kin\Database\Schema;
+
+return [Schema::add('book_tags', Schema::integer('priority', default: 0))];

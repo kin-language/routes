@@ -1,3 +1,4 @@
+use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Database\Query;
 use Kin\Database\ReadTransactionFailure;
@@ -24,8 +25,21 @@ enum BookRelation
     public List<Tag> $tags;
 }
 
-#[Effects(Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $highlighted = ($args[0] ?? '') == 'highlighted';
+if ($args->count() > 1 || ($args->count() == 1 && !$highlighted)) {
+    Stderr::write("Usage: book-tags --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- highlighted]\n");
+    return ExitStatus::Usage;
+}
+
 $result = Sqlite::readTransaction<List<TaggedBook>, String>('catalog', fn ($tx) {
+    if ($highlighted) {
+        return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
+            ->with(tags: BookRelation::Tags
+                ->where('label', '!=', '')->wherePivot('priority', '>', 0)
+                ->orderByPivotDesc('priority')->orderBy('label'), maxRows: 900), maxRows: 100);
+    }
     return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
         ->with(tags: BookRelation::Tags, maxRows: 900), maxRows: 100);
 });

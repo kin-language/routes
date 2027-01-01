@@ -39,6 +39,6 @@ with sqlite3.connect(db) as connection:
         ('garden', 'Gardens'),
         ('romance', 'Romance'),
     ])
-    connection.executemany('INSERT INTO book_tags (book_position, tag_code) VALUES (?, ?)', [
-        (1, 'romance'), (2, 'garden'), (1, 'classic'), (2, 'classic'),
+    connection.executemany('INSERT INTO book_tags (book_position, tag_code, priority) VALUES (?, ?, ?)', [
+        (1, 'romance', 2), (2, 'garden', 1), (1, 'classic', 1), (2, 'classic', 0),
     ])
