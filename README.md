@@ -217,11 +217,11 @@ The examples below call [new-catalog.py](examples/new-catalog.py) to create an e
 2. `kin migrate apply catalog` uses `--allow-sqlite-migrate` and reports all nine as `applied`. The servers and shelf commands never get this grant.
 3. The helper runs `status` again, then inserts two books. *Pride & Prejudice* gets a Jane Austen byline and five stars. *The Secret Garden* starts without either detail. The helper creates four lists and adds both books to list `01` in reverse shelf order.
 
-## Change one tag or replace a book’s tags
+## Change, add or replace book tags
 
 [book-tag](bin/book-tag.kin) changes one `(book position, tag code)` pair. The [assignment record](src/Catalog/Assignment.kin) carries the priority on both writes and reads.
 
-Use [sync-tags](bin/sync-tags.kin) only when you have the **complete set of tags** for one book. It detaches every omitted tag. Never pass just one page of results. Supply 1 to 128 distinct, existing codes after the book position. The command needs both write and transaction-read grants, even when nothing changes.
+Use [sync-tags](bin/sync-tags.kin) with `add` to keep every existing assignment and add only missing tags. **Without `add`, the codes replace the book’s complete set of tags.** That detaches every omitted tag, so never use a single page of results as the replacement set. Both modes take 1 to 128 distinct, existing codes after the book position and require write and transaction-read grants, even when nothing changes.
 
 ```sh
 kin permissions bin/book-tag.kin
@@ -244,6 +244,8 @@ kin build bin/book-tags.kin
   ./build/book-tag "$write" -- priority 1 garden 5
   ./build/sync-tags "$write" --allow-sqlite-transaction-read=catalog -- 1 classic garden
   ./build/sync-tags "$write" --allow-sqlite-transaction-read=catalog -- 1 garden classic
+  ./build/sync-tags "$write" --allow-sqlite-transaction-read=catalog -- add 2 garden romance
+  ./build/sync-tags "$write" --allow-sqlite-transaction-read=catalog -- add 2 garden romance
 )
 ```
 
@@ -254,6 +256,8 @@ The first `detach` removes only the first book’s assignment. The second report
 Omit the priority on `attach` to use the database default of zero. Both the book and tag must exist. Attaching an existing pair fails and leaves its priority unchanged.
 
 The first sync reports `Attached: 1, detached: 1`. It keeps `classic` at priority 1, replaces `romance` with `garden` at priority 0 and leaves the second book alone. Reordering the codes reports `Attached: 0, detached: 0`. The transaction allows up to 128 current assignments and 256 changes, enough to replace all 128 in one commit.
+
+On the second book, `add` keeps `garden` at priority 1, leaves the unlisted `classic` in place and adds `romance` at priority 0. It reports `Attached: 1, detached: 0`, then `Attached: 0, detached: 0` on repeat. `syncWithoutDetaching` checks only the requested pairs, so it also works on books that already have more than 128 tags.
 
 ## Export books with shared tags
 
