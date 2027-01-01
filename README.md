@@ -155,7 +155,7 @@ curl -i "$shelf"                 # X-Shelf-Cache: miss
 
 Keep `public-shelf` for local use. The separate [shared listener](bin/shared-shelf.kin) serves the same `GET` and `HEAD` requests on port 18085. Replicas can share the public titles for three seconds. They use `kin:routes_demo_shelf:v1:alphabetical` in Valkey. Choose a distinct cache name per environment and bump `cacheVersion` when the JSON format changes.
 
-To build without a store or password, follow the [Blood package setup](#try-the-same-routes-over-loopback-https), then run `blood pkg add redis --caps Clock,Fs,Net,Random --dry-run` from the Kin compiler root. With Blood 0.0.29 the dry run caches the sources before it exits 3 with `authority approval required`. Leave the manifest unchanged. From the Routes root:
+To build without a store or password, follow the [Blood package setup](#try-the-same-routes-over-loopback-https), then run `blood pkg add redis --caps Clock,Fs,Net,Random --dry-run` from the Kin compiler root. With Blood 0.0.30 the dry run caches the sources before it exits 3 with `authority approval required`. Leave the manifest unchanged. From the Routes root:
 
 ```sh
 kin permissions bin/shared-shelf.kin
@@ -189,7 +189,7 @@ Missing or duplicate titles, malformed fields and invalid UTF-8 return 400. The 
 
 ## Create a disposable WAL catalog
 
-The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.29, run `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
+The offline shelf commands, live catalog and HTTPS editor each start with a fresh private directory. On Linux with Blood 0.0.30, run `blood pkg add bsqlite --caps Clock,Fs,Random,Stdio --dry-run` from the Kin compiler checkout first. From the Routes root, preview the [catalog migrations](database/migrations/catalog) without opening a database:
 
 ```sh
 kin migrate plan catalog
@@ -308,6 +308,8 @@ For shareable links, start at `/browse` or `/browse/titles`. These routes return
 `GET /shelf/details` lists up to 100 featured books in position order. Two `leftJoin` calls match credits and ratings independently by `books.position`, so copies with the same title keep their own details. Missing values appear as JSON `null`. For example, featuring *The Secret Garden* adds `{"position":2,"title":"The Secret Garden","byline":null,"stars":null}`. `kin permissions` shows both joins under one `liveAll` statement with no extra grant.
 
 `GET /report/{title}` returns the selected featured book as `book` and the remaining featured books in shelf order as `others`. Both queries run inside one `$db->readTransaction`, so a concurrent swap cannot mix two revisions. Missing and unfeatured titles return 404.
+
+The [catalog server](bin/catalog-server.kin) also checks these bounds when encoding JSON: at most 25 items per page, at most 99 other books per report and 1 to 5 stars for a rated book. An unrated book still returns `null` for `stars`.
 
 Use the [Blood package setup below](#try-the-same-routes-over-loopback-https) first. The live grant selects the file. Both HTTP database grants bind `catalog` to the exact scheme, address and port. The listener needs the HTTP scope grant at startup because it serves the report. The offline `--allow-sqlite-read-scope` grant cannot replace it. This listener has no session or write grant.
 
@@ -464,7 +466,7 @@ python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("SEL
 
 The [session server](bin/server.kin) validates the route table and reads a standalone SQLite snapshot before opening the socket. The example uses Python 3’s `sqlite3` module to create a disposable catalog next to the test certificate. Kin checks the query against the migrations at build time, so the snapshot must supply the matching `books` columns at runtime. It needs no migration ledger.
 
-With Blood 0.0.29, run these commands once from the **Kin compiler checkout root**, where `package.blood` and `package.lock` live. Run each command separately. `blood pkg fetch` caches the pinned crypto packages and native AWS-LC archive. The dry runs cache SQLite, HTTP and HTTPS dependencies for Kin’s frozen builds.
+With Blood 0.0.30, run these commands once from the **Kin compiler checkout root**, where `package.blood` and `package.lock` live. Run each command separately. `blood pkg fetch` caches the pinned crypto packages and native AWS-LC archive. The dry runs cache SQLite, HTTP and HTTPS dependencies for Kin’s frozen builds.
 
 ```sh
 blood pkg fetch
@@ -479,7 +481,7 @@ Expect exit 0 from `fetch` and the `bsqlite` dry run. The `http` and `tls.awslc`
 
 With `maxConnections: 4` and `maxHandlers: 2`, the listener can serve two readers in parallel. Requests for the same live session run one at a time, including reads. One more request for that session can wait up to a second. If the queue is full or the wait expires, Kin returns 503 and closes the connection without running that request.
 
-**Development only.** Blood 0.0.29's TLS integration is unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
+**Development only.** Blood 0.0.30's TLS integration is unaudited. Use a disposable identity, never a production key. The following Linux example uses OpenSSL only to create a one-day certificate for `127.0.0.1`. Keep the files outside the checkout, with no symlinks in their paths. The private key must be an owner-only, unencrypted PKCS#8 PEM file.
 
 ```sh
 kin permissions bin/server.kin
@@ -683,6 +685,18 @@ printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/bat
 `#[Effects]` declares argument access, stdin, stdout and stderr. If reading or processing the batch fails, the command writes a diagnostic to stderr, leaves stdout empty and exits 1. For example, `[{"path":"/"},{"path":"/books","method":"PATCH"}]` reports `Unknown method at /1/method` without any partial results.
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
+
+## Keep caller context with GET results
+
+Use [snapshot](bin/snapshot.kin) when a caller needs its own metadata back alongside the status codes. The command matches GET paths offline, keeping duplicates in input order. It copies the `context` object or array verbatim, including internal whitespace, key order, number spelling and escapes.
+
+```sh
+kin build bin/snapshot.kin
+printf '%s\n' '{"paths":["/books","/missing","/books"],"context":{ "z": 1.20e+03, "a": "\u0061" }}' | ./build/snapshot --allow-stdin
+# {"statuses":[200,404,200],"context":{ "z": 1.20e+03, "a": "\u0061" }}
+```
+
+The entire UTF-8 input must fit in 1 MiB, including whitespace. Supply 1 to 4,096 paths of at most 8,192 Unicode code points each. Kin checks JSON syntax and duplicate keys inside `context` even though the router never reads its contents. Invalid input exits 1 with no stdout. For example, an empty list reports `Json::Count at /paths` on stderr.
 
 ## Label a batch for tracing
 

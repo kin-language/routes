@@ -29,36 +29,36 @@ use Kin\Http\Server;
     public Int $position;
     public String $title;
     public ?String $byline;
-    public ?Int $stars;
+    #[Range(min: 1, max: 5)] public ?Int $stars;
 }
 
 #[Json] #[Record] final class BookReport
 {
     public FeaturedBook $book;
-    public List<FeaturedBook> $others;
+    #[Count(min: 0, max: 99)] public List<FeaturedBook> $others;
 }
 
 #[Json] #[Record] final class ShelfPage
 {
-    public List<FeaturedBook> $items;
+    #[Count(min: 0, max: 25)] public List<FeaturedBook> $items;
     public ?Int $next;
 }
 
 #[Json] #[Record] final class TitlePage
 {
-    public List<FeaturedBook> $items;
+    #[Count(min: 0, max: 25)] public List<FeaturedBook> $items;
     public ?FeaturedBook $next;
 }
 
 #[Json] #[Record] final class PreviousShelfPage
 {
-    public List<FeaturedBook> $items;
+    #[Count(min: 0, max: 25)] public List<FeaturedBook> $items;
     public ?Int $previous;
 }
 
 #[Json] #[Record] final class PreviousTitlePage
 {
-    public List<FeaturedBook> $items;
+    #[Count(min: 0, max: 25)] public List<FeaturedBook> $items;
     public ?FeaturedBook $previous;
 }
 
