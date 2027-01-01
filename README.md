@@ -236,15 +236,20 @@ kin build bin/book-tags.kin
   python3 examples/new-catalog.py "$catalog"
   write="--allow-sqlite-write=catalog=$catalog/books.db"
   ./build/book-tag "$write" -- attach 1 garden 3
+  ./build/book-tag "$write" -- priority 1 garden 5
+  ./build/book-tag "$write" -- priority 1 garden 5
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- matching garden
   ./build/book-tag "$write" -- detach 1 garden
   ./build/book-tag "$write" -- detach 1 garden
+  ./build/book-tag "$write" -- priority 1 garden 5
   ./build/sync-tags "$write" --allow-sqlite-transaction-read=catalog -- 1 classic garden
   ./build/sync-tags "$write" --allow-sqlite-transaction-read=catalog -- 1 garden classic
 )
 ```
 
-The export shows `garden` at priority 3 on *Pride & Prejudice* and priority 1 on *The Secret Garden*. The first `detach` removes only the first book’s assignment. The second reports `Assignments changed: 0`.
+`priority` uses `updateExistingPivot` to edit an existing assignment. Both updates report `Assignments matched: 1`, even though only the first changes the priority from 3 to 5. The export shows `garden` at priority 5 on *Pride & Prejudice* and still at 1 on *The Secret Garden*.
+
+The first `detach` removes only the first book’s assignment. The second reports `Assignments changed: 0`. The final `priority` reports `Assignments matched: 0` and does not recreate the assignment.
 
 Omit the priority on `attach` to use the database default of zero. Both the book and tag must exist. Attaching an existing pair fails and leaves its priority unchanged.
 
