@@ -43,8 +43,10 @@ For one to eight books, use `--indexed` instead of `first` and `next`. Start at 
 Inspect the input rules without running the command. `kin inputs` includes every loaded input declaration, so use `jq` to show only the three records defined in this file:
 
 ```sh
-kin inputs bin/shelf-link.kin | jq '.[] | select(.file == "bin/shelf-link.kin") | {record, fields}'
+kin inputs bin/shelf-link.kin | jq '.[] | select(.file == "bin/shelf-link.kin") | {record, validationRoot, fields}'
 ```
+
+`validationRoot` is `true` for `ReadingList` and `IndexedShelf` because `readBooks` calls `validate` directly on each type. It’s `false` for `ShelfBook` because it only appears as a nested input. The flag identifies calls the compiler checked. It doesn’t tell you which branch runs for a given command.
 
 `ReadingList` references `ShelfBook` for `first` and `next`. `IndexedShelf` references the same record at `books[*]`, with a count of 1 to 8. Replace `*` with a numeric index when submitting a field, for example `books[0][author]`. Look under `ShelfBook` to see why only the author gets `TrimAscii`.
 
