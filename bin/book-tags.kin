@@ -7,10 +7,16 @@ use Kin\Database\Sqlite;
 use Kin\Database\SqliteFailure;
 use Kin\IO\Stderr;
 
+#[Row] #[Json] #[Record] final class Assignment
+{
+    public Int $priority;
+}
+
 #[Row] #[Json] #[Record] final class Tag
 {
     public String $code;
     public String $label;
+    #[Pivot] public Assignment $assignment;
 }
 
 #[Row] #[Json] #[Record] final class TaggedBook

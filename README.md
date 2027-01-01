@@ -242,12 +242,12 @@ kin build bin/tag-summary.kin
 )
 ```
 
-The first command returns all assignments:
+The first command returns all assignments. `#[Pivot]` reads `assignment.priority` from `book_tags`, so the same `classic` tag has priority 1 on the first book and 0 on the second. The flat `Assignment` record only declares `priority` because the book and tag already expose `position` and `code`.
 
 ```json
 [
-  {"position":1,"title":"Pride & Prejudice","tags":[{"code":"classic","label":"Classics"},{"code":"romance","label":"Romance"}]},
-  {"position":2,"title":"The Secret Garden","tags":[{"code":"classic","label":"Classics"},{"code":"garden","label":"Gardens"}]}
+  {"position":1,"title":"Pride & Prejudice","tags":[{"code":"classic","label":"Classics","assignment":{"priority":1}},{"code":"romance","label":"Romance","assignment":{"priority":2}}]},
+  {"position":2,"title":"The Secret Garden","tags":[{"code":"classic","label":"Classics","assignment":{"priority":0}},{"code":"garden","label":"Gardens","assignment":{"priority":1}}]}
 ]
 ```
 
@@ -255,15 +255,15 @@ The second command keeps tags with a nonempty label and a positive assignment pr
 
 ```json
 [
-  {"position":1,"title":"Pride & Prejudice","tags":[{"code":"romance","label":"Romance"},{"code":"classic","label":"Classics"}]},
-  {"position":2,"title":"The Secret Garden","tags":[{"code":"garden","label":"Gardens"}]}
+  {"position":1,"title":"Pride & Prejudice","tags":[{"code":"romance","label":"Romance","assignment":{"priority":2}},{"code":"classic","label":"Classics","assignment":{"priority":1}}]},
+  {"position":2,"title":"The Secret Garden","tags":[{"code":"garden","label":"Gardens","assignment":{"priority":1}}]}
 ]
 ```
 
 The first two modes keep books with no matching tags. `book-tags -- matching classic` uses `withWhereHas` to select books and load their tags with the same filters. Only *Pride & Prejudice* highlights `classic`, and its `romance` tag stays out of the result:
 
 ```json
-[{"position":1,"title":"Pride & Prejudice","tags":[{"code":"classic","label":"Classics"}]}]
+[{"position":1,"title":"Pride & Prejudice","tags":[{"code":"classic","label":"Classics","assignment":{"priority":1}}]}]
 ```
 
 A missing tag cannot qualify a book. If a selected book also has a positive-priority assignment to a missing tag, the export fails. The same broken assignment on an omitted book or one with zero priority does not affect the result. All three modes allow 100 books and 900 matching assignments in total. Exceeding either limit fails the command without partial JSON.
