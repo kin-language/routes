@@ -215,9 +215,12 @@ The examples below call [new-catalog.py](examples/new-catalog.py) to create an e
 
 ## Look up a reading list by code
 
-The [reading-list command](bin/reading-list.kin) joins entries to lists by string code and to books by integer position. Codes match byte for byte. Three lists share the name Weekend: `01`, `1` and `a`. Only `01` has books.
+The [reading-list command](bin/reading-list.kin) follows two typed relationships in one query. `ReadingListRelation::Entries` uses `HasMany` because several entries can share a list code. `ListEntryRelation::Book` uses `BelongsTo` because each entry references one book by position. `kin permissions` shows both cases and the columns Kin checked against the migrations.
+
+Codes match byte for byte. Three lists share the name Weekend: `01`, `1` and `a`. Only `01` has books.
 
 ```sh
+kin permissions bin/reading-list.kin
 kin build bin/reading-list.kin
 kin build bin/reading-lists.kin
 (

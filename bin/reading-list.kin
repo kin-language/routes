@@ -4,6 +4,18 @@ use Kin\Database\Query;
 use Kin\Database\Sqlite;
 use Kin\IO\Stderr;
 
+enum ReadingListRelation
+{
+    #[HasMany('reading_lists.code', 'list_entries.list_code')]
+    case Entries;
+}
+
+enum ListEntryRelation
+{
+    #[BelongsTo('list_entries.book_position', 'books.position')]
+    case Book;
+}
+
 #[Row] #[Json] #[Record] final class ReadingEntry
 {
     public String $name;
@@ -18,9 +30,9 @@ if ($args->count() != 1 || $code == '' || $code->byteLength() > 32) {
     return ExitStatus::Usage;
 }
 
-readonly $entries = Sqlite::liveAll<ReadingEntry>('catalog', Query::table('list_entries')
-    ->join('reading_lists', 'list_entries.list_code', 'reading_lists.code')
-    ->join('books', 'list_entries.book_position', 'books.position')
+readonly $entries = Sqlite::liveAll<ReadingEntry>('catalog', Query::table('reading_lists')
+    ->join(ReadingListRelation::Entries)
+    ->join(ListEntryRelation::Book)
     ->where('reading_lists.code', $code)->orderBy('list_entries.id')
     ->select(name: 'reading_lists.name', title: 'books.title'), maxRows: 100);
 ?String $json = match ($entries) {
