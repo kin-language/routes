@@ -233,6 +233,7 @@ kin build bin/tag-highlights.kin
   python3 examples/new-catalog.py "$catalog"
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- highlighted
+  ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- matching classic
   ./build/tag-highlights --allow-sqlite-live-read=catalog="$catalog/books.db" -- with classic
   ./build/tag-highlights --allow-sqlite-live-read=catalog="$catalog/books.db" -- without classic
 )
@@ -256,7 +257,13 @@ The second command keeps tags with a nonempty label and a positive assignment pr
 ]
 ```
 
-Both modes keep books with no matching tags. The export allows 100 books and 900 matching assignments in total. Exceeding either limit fails the command without partial JSON.
+The first two modes keep books with no matching tags. `book-tags -- matching classic` uses `withWhereHas` to select books and load their tags with the same filters. Only *Pride & Prejudice* highlights `classic`, and its `romance` tag stays out of the result:
+
+```json
+[{"position":1,"title":"Pride & Prejudice","tags":[{"code":"classic","label":"Classics"}]}]
+```
+
+A missing tag cannot qualify a book. If a selected book also has a positive-priority assignment to a missing tag, the export fails. The same broken assignment on an omitted book or one with zero priority does not affect the result. All three modes allow 100 books and 900 matching assignments in total. Exceeding either limit fails the command without partial JSON.
 
 The last two commands use [tag-highlights](bin/tag-highlights.kin) to filter the books themselves. `with classic` returns only *Pride & Prejudice*. `without classic` returns only *The Secret Garden*: its positive priority belongs to `garden`, not `classic`. The requested code, nonempty label and positive priority must all match the same assignment.
 

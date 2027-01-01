@@ -22,14 +22,21 @@ use Kin\IO\Stderr;
 
 #[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
-readonly $highlighted = ($args[0] ?? '') == 'highlighted';
-if ($args->count() > 1 || ($args->count() == 1 && !$highlighted)) {
-    Stderr::write("Usage: book-tags --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- highlighted]\n");
+readonly $mode = $args[0] ?? '';
+readonly $code = $args[1] ?? '';
+if ($args->count() != 0 && !($mode == 'highlighted' && $args->count() == 1)
+    && !($mode == 'matching' && $args->count() == 2 && $code != '' && $code->byteLength() <= 32)) {
+    Stderr::write("Usage: book-tags --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- highlighted|matching TAG_CODE]\n");
     return ExitStatus::Usage;
 }
 
 $result = Sqlite::readTransaction<List<TaggedBook>, String>('catalog', fn ($tx) {
-    if ($highlighted) {
+    if ($mode == 'matching') {
+        return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
+            ->withWhereHas(tags: BookTagRelation::Tags
+                ->where('code', $code)->where('label', '!=', '')->wherePivot('priority', '>', 0), maxRows: 900), maxRows: 100);
+    }
+    if ($mode == 'highlighted') {
         return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
             ->with(tags: BookTagRelation::Tags
                 ->where('label', '!=', '')->wherePivot('priority', '>', 0)
