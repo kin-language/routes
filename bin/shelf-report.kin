@@ -4,6 +4,15 @@ use Kin\Database\ReadTransactionFailure;
 use Kin\Database\Sqlite;
 use Kin\IO\Stderr;
 
+enum BookRelation
+{
+    #[HasOne('books.position', 'book_ratings.book_position')]
+    case Rating;
+
+    #[HasOne('books.position', 'book_credits.book_position')]
+    case Credit;
+}
+
 #[Row] #[Record] final class Book
 {
     public String $title;
@@ -59,8 +68,8 @@ $report = Sqlite::readTransaction<ShelfReport, String>('catalog', fn ($tx) {
         ->select(title: 'books.title'), maxRows: 100)?;
     $missingBylines = $tx->all<Book>(Query::table('books')
         ->where('featured', 0)
-        ->whereIn('position', Query::table('book_ratings')->whereIn('stars', [4, 5])->select('book_position'))
-        ->whereNotExists(Query::table('book_credits')->whereColumn('book_position', 'books.position'))
+        ->whereHas(BookRelation::Rating->where('stars', '>=', 4))
+        ->whereDoesntHave(BookRelation::Credit)
         ->orderBy('position'), maxRows: 100)?;
     $ratings = $tx->all<RatingGroup>(Query::table('books')
         ->join('book_ratings', 'books.position', 'book_ratings.book_position')

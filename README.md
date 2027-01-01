@@ -337,7 +337,7 @@ The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog
 
 `Featured without five stars` lists featured copies that are unrated or have one to four stars. After `leftJoin` matches ratings by book position, `onValue('book_ratings.stars', 5)` makes only a five-star rating count as a match. `whereNull('book_ratings.book_position')` then keeps the unmatched copies. A five-star rating on another copy of the same title doesn't hide them.
 
-`Available picks missing a byline` lists books to credit before featuring them, in shelf order. The inner `whereIn('stars', [4, 5])` selects highly rated book positions. The outer `whereIn` keeps available books at those positions, and `whereNotExists` excludes any with a matching credit. A credit for another copy of the same title doesn't count.
+`Available picks missing a byline` lists books to credit before featuring them, in shelf order. `whereHas(BookRelation::Rating->where('stars', '>=', 4))` keeps available books rated four or five stars. `whereDoesntHave(BookRelation::Credit)` excludes books with a credit at the same position. A credit for another copy of the same title doesn't count.
 
 `Available by rating` groups rated, available books by stars and counts books in each group. For example, `5/5: 3, 2/5: 1, 4/5: 1` means three five-star books and one each at two and four stars. `orderByDesc('books')` puts the largest groups first. Kin breaks ties by ascending star value. `maxRows: 5` limits groups, not books, because the catalog allows ratings from 1 to 5. With no rated books available, the line shows `none`.
 
@@ -345,7 +345,7 @@ The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog
 
 Check `Duplicate titles` before editing a book by title. The report groups the whole catalog by exact title, then `having('copies', '>=', 2)` keeps only titles with multiple copies. A featured copy and an available copy count together. The most frequent titles come first, with ties in binary title order. All eight reads share one `Sqlite::readTransaction`, so the counts and lists see the same committed shelf.
 
-Both commands need `book_ratings` from migration 3. The report also needs `book_credits` from migration 6. `kin permissions` shows the join keys and lists both nested tables under `subqueryTables` for the byline check. The joins and subqueries need no extra grants.
+Both commands need `book_ratings` from migration 3. The report also needs `book_credits` from migration 6. Each table has a unique index on `book_position`, so both relationships are `HasOne`. Kin checks both in one statement without loading the rating or credit records. `kin permissions` shows the keys and comparison under `relationshipFilters` without the bound values. No extra grants are needed.
 
 The [swap-feature command](bin/swap-feature.kin) takes a featured title and its replacement. Both updates share one `Sqlite::transaction` with `maxChanges: 2`, including cascades. Each must match exactly one book. If the replacement is missing or already featured, the first book stays featured. Only the outer `Ok` confirms the swap.
 
