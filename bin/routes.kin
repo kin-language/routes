@@ -106,8 +106,7 @@ foreach ([
         . '{"path":"/missing"},{"path":"/books","method":"DELETE"}]',
     '[]',
     '[{"path":"/"},{"path":"/books","method":"PATCH"}]',
-    '[{"path":"/books","method":null}]',
-    '[{"method":"GET"}]',
+    '[{"path":"/books","method":null},{"method":"GET"}]',
     '[{"path":"/","extra":true}]',
     '[{"path":"/","path":"/books"}]',
     '[{]'

@@ -1038,7 +1038,16 @@ printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/bat
 
 `Options::parse` reads the words that `Args::all()` receives after `--`. The flag and format can appear in either order. `--format=json` is the default. Use `=` for the format value. Unknown or repeated options, positional arguments, invalid formats and a missing `--allow-stdin` grant exit 2 before reading input. Option indexes start at zero after the separator.
 
-`#[Effects]` declares argument access, stdin, stdout and stderr. If reading or processing the batch fails, the command writes a diagnostic to stderr, leaves stdout empty and exits 1. For example, `[{"path":"/"},{"path":"/books","method":"PATCH"}]` reports `Unknown method at /1/method` without any partial results.
+`#[Effects]` declares argument access, stdin, stdout and stderr. If reading or processing the batch fails, the command writes diagnostics to stderr, leaves stdout empty and exits 1. `Json::validate<List<Request>>` reports multiple problems in one pass. The first number in each JSON Pointer is the zero-based request index:
+
+```sh
+printf '%s\n' '[{"path":"/"},{"method":"PATCH"},{"path":false}]' | ./build/batch --allow-stdin
+# Unknown method at /1/method
+# Missing field at /1/path
+# Wrong type at /2/path
+```
+
+Kin reports missing fields when each object closes. A syntax error, duplicate key or unknown field replaces earlier diagnostics. More than 16 issues produces only `JSON resource limit exceeded`.
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
@@ -1059,6 +1068,15 @@ printf '%s\n' '{"paths":["/books","/missing","/books"],"context":{ "z": 1.20e+03
 ```
 
 The entire UTF-8 input must fit in 1 MiB, including whitespace. Supply 1 to 4,096 paths of at most 8,192 Unicode code points each. Kin checks JSON syntax and duplicate keys inside `context` even though the router never reads its contents. Invalid input exits 1 with no stdout. For example, an empty list reports `Json::Count at /paths` on stderr.
+
+`Json::validate<RouteSnapshot>` reports invalid list elements alongside errors in the rest of the snapshot:
+
+```sh
+printf '%s\n' '{"paths":[false,"/",1],"method":"PATCH"}' | ./build/snapshot --allow-stdin
+# Wrong type at /paths/0
+# Wrong type at /paths/2
+# Unknown method at /method
+```
 
 ## Label a batch for tracing
 
