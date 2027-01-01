@@ -324,6 +324,10 @@ The stateless [catalog server](bin/catalog-server.kin) uses `dispatchRead` to qu
 
 The catalog and [signed feed](bin/signed-feed.kin) declare the same `books.stateless` group as the offline preview. Kin supplies the handler’s trailing `#[Tag('books.stateless')] List<Middleware> $rules` on each request, even on a reused connection. Database and cursor handles stay explicit and require their own grants. Compare `kin bindings bin/catalog-server.kin` with `kin permissions bin/catalog-server.kin` to see the distinction.
 
+Both read-only listeners set `reuseReaders: true`. With `maxHandlers: 2`, each listener opens two private SQLite readers before binding its port. If either open fails, the listener exits 1 without serving requests, including `/health`. `kin permissions` reports `maxReaders: 2` without requiring another grant.
+
+Only the connections survive between requests. Each independent read sees a fresh snapshot, while the two queries in `/report/{title}` share one snapshot. Kin discards a reader after a failed database operation or aborted transaction. Shutdown closes the readers after active work finishes.
+
 The [session server](bin/server.kin) requests a single `#[Inject] Middleware $policy` instead:
 
 ```php
@@ -414,6 +418,8 @@ Each request sees committed data without restarting. A busy reader returns 503. 
 ## Follow signed links over loopback HTTPS
 
 The [signed feed](bin/signed-feed.kin) serves two featured books per page. Follow the paths in the `Link` header: `rel=next` moves forward and `rel=prev` moves back. Only `GET /featured` (`books.feed`) receives the signing and verification handles. Each link binds the position to that route, direction, `position.asc.v1` purpose and `featured=1` filter. Invalid or unsigned cursors return 400 before the database read.
+
+The feed [reuses two SQLite readers](#serve-the-live-catalog-over-loopback-http). Following a signed link reads the current featured books, even if the list changed since the previous page.
 
 **A signature does not hide the position or grant access.** The feed is public and reapplies the featured filter on every page. Links have no expiry. Reusing a key keeps bookmarks valid across restarts; this example generates a fresh key on each run. The key is separate from the TLS identity and never goes in the URL or command arguments.
 

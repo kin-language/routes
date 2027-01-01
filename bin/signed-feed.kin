@@ -95,7 +95,7 @@ function handle(Request $request, Router<Int> $router, CursorRoute $route, Sqlit
 #[Effects(Effect::HttpsListen, Effect::HttpCursorSign, Effect::HttpCursorVerify, Effect::SqliteLiveRead, Effect::HttpSqliteRead)]
 return match (Router::create([new Route(Method::Get, '/featured', 1, name: 'books.feed')])) {
     Err($error) => ExitStatus::Failure,
-    Ok($router) => match (Server::serveHttps(handle(...), router: $router, database: 'catalog',
+    Ok($router) => match (Server::serveHttps(handle(...), router: $router, database: 'catalog', reuseReaders: true,
         cursorKey: 'ROUTES_FEED_KEY', cursorRoute: 'books.feed', listen: '127.0.0.1:18083', identity: 'routes',
         maxConnections: 4, maxHandlers: 2, maxBodyBytes: 1024, handshakeTimeoutMs: 3000,
         readTimeoutMs: 5000, writeTimeoutMs: 5000, drainTimeoutMs: 2000)) {
