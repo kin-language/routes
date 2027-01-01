@@ -226,6 +226,8 @@ kin permissions bin/book-tags.kin
 kin build bin/book-tags.kin
 kin permissions bin/tag-highlights.kin
 kin build bin/tag-highlights.kin
+kin permissions bin/tag-summary.kin
+kin build bin/tag-summary.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-tags.XXXXXXXX)
@@ -236,6 +238,7 @@ kin build bin/tag-highlights.kin
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- matching classic
   ./build/tag-highlights --allow-sqlite-live-read=catalog="$catalog/books.db" -- with classic
   ./build/tag-highlights --allow-sqlite-live-read=catalog="$catalog/books.db" -- without classic
+  ./build/tag-summary --allow-sqlite-live-read=catalog="$catalog/books.db"
 )
 ```
 
@@ -265,9 +268,18 @@ The first two modes keep books with no matching tags. `book-tags -- matching cla
 
 A missing tag cannot qualify a book. If a selected book also has a positive-priority assignment to a missing tag, the export fails. The same broken assignment on an omitted book or one with zero priority does not affect the result. All three modes allow 100 books and 900 matching assignments in total. Exceeding either limit fails the command without partial JSON.
 
-The last two commands use [tag-highlights](bin/tag-highlights.kin) to filter the books themselves. `with classic` returns only *Pride & Prejudice*. `without classic` returns only *The Secret Garden*: its positive priority belongs to `garden`, not `classic`. The requested code, nonempty label and positive priority must all match the same assignment.
+The two [tag-highlights](bin/tag-highlights.kin) commands filter the books themselves. `with classic` returns only *Pride & Prejudice*. `without classic` returns only *The Secret Garden*: its positive priority belongs to `garden`, not `classic`. The requested code, nonempty label and positive priority must all match the same assignment.
 
 `whereHas` and `whereDoesntHave` each run a single query and return up to 100 books with just `position` and `title`. An assignment pointing to a missing tag never counts as a match. In contrast, `book-tags -- highlighted` fails if it needs to load a missing tag with positive priority.
+
+The final command, [tag-summary](bin/tag-summary.kin), uses `withAggregate` to summarize up to 100 books without loading tag lists. `tagCount` counts all assigned tags that still exist. `topPriority` uses `maxPivot('priority')` on assignments with a positive priority and a nonempty tag label. A book with no highlights gets `null` for `topPriority`, even if it has tags.
+
+```json
+[
+  {"position":1,"title":"Pride & Prejudice","tagCount":2,"topPriority":2},
+  {"position":2,"title":"The Secret Garden","tagCount":2,"topPriority":1}
+]
+```
 
 ## Look up a reading list by code
 
