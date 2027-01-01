@@ -264,6 +264,28 @@ On the second book, `add` keeps `garden` at priority 1, leaves the unlisted `cla
 
 The last command expects only `garden` among the two selected tags on book 1. It removes `garden`, adds `romance` at the default priority 0 and preserves the omitted `classic` at priority 1. Replaying the same command fails without undoing the toggle. If the outcome is uncertain, check the stored tags before deciding what to do. Refreshing the expectation and retrying could reverse a successful change.
 
+## Set one priority for several tags
+
+[tag-priorities](bin/tag-priorities.kin) takes a mode, book position, integer priority and 1 to 128 distinct tag codes. It applies one `Assignment` record to both new and existing links. Use `upsert` for a partial list. **`replace` detaches every unlisted tag on that book.**
+
+```sh
+kin permissions bin/tag-priorities.kin
+kin build bin/tag-priorities.kin
+(
+  set -eu
+  catalog=$(mktemp -d /dev/shm/routes-priorities.XXXXXXXX)
+  trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
+  python3 examples/new-catalog.py "$catalog"
+  write="--allow-sqlite-write=catalog=$catalog/books.db"
+  read="--allow-sqlite-transaction-read=catalog"
+  ./build/tag-priorities "$write" "$read" -- upsert 1 5 classic garden
+  ./build/tag-priorities "$write" "$read" -- upsert 1 5 classic garden
+  ./build/tag-priorities "$write" "$read" -- replace 1 5 classic garden
+)
+```
+
+`upsertPivotValues` adds `garden`, sets `classic` to 5 and leaves `romance` at 2. The repeat reports `Attached: 0, matched: 2, detached: 0` because Kin’s `updated` count includes unchanged matches. `syncWithPivotValues` then matches the same two tags and detaches `romance`. Only replacement requires the current set to fit within 128 assignments.
+
 ## Export books with shared tags
 
 [book-tags](bin/book-tags.kin) uses `BelongsToMany` to read books and their tags in one snapshot. The first query orders books by position. The second follows `book_tags.book_position` and `book_tags.tag_code` to load tags in binary code order. An untagged book keeps an empty `tags` array.

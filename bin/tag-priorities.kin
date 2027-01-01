@@ -1,0 +1,70 @@
+use App\Catalog\Assignment;
+use App\Catalog\BookTagRelation;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\PivotSyncResult;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteFailure;
+use Kin\Database\SqliteWriteFailure;
+use Kin\Database\TransactionFailure;
+use Kin\IO\Stderr;
+
+#[Effects(Effect::Args, Effect::SqliteWrite, Effect::SqliteTransactionRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $mode = $args[0] ?? '';
+?Int $position = match (Json::decode<Int>($args[1] ?? '')) {
+    Ok($number) => $number,
+    Err($error) => null,
+};
+?Int $priority = match (Json::decode<Int>($args[2] ?? '')) {
+    Ok($number) => $number,
+    Err($error) => null,
+};
+if (($mode != 'upsert' && $mode != 'replace') || $position == null || $priority == null
+    || $args->count() < 4 || $args->count() > 131) {
+    Stderr::write("Usage: tag-priorities --allow-sqlite-write=catalog=PATH --allow-sqlite-transaction-read=catalog -- upsert|replace POSITION PRIORITY CODE [CODE ...]\nSupply 1 to 128 tag codes. Replace detaches omitted tags.\n");
+    return ExitStatus::Usage;
+}
+MutableList<String> $codes = [];
+foreach ($args as $index => $code) {
+    if ($index < 3) { continue; }
+    if ($code == '' || $code->byteLength() > 32) {
+        Stderr::write("Tag codes must be 1 to 32 UTF-8 bytes\n");
+        return ExitStatus::Usage;
+    }
+    $codes[] = $code;
+}
+readonly $targets = $codes->freeze();
+readonly $assignment = new Assignment($priority);
+$result = match ($mode == 'replace') {
+    true => Sqlite::transaction<PivotSyncResult, String>('catalog', fn ($tx) {
+        return $tx->syncWithPivotValues(BookTagRelation::Tags,
+            parent: $position, targets: $targets, pivot: $assignment, maxCurrent: 128);
+    }, maxChanges: 256),
+    false => Sqlite::transaction<PivotSyncResult, String>('catalog', fn ($tx) {
+        return $tx->upsertPivotValues(BookTagRelation::Tags,
+            parent: $position, targets: $targets, pivot: $assignment);
+    }, maxChanges: 128),
+};
+readonly ($ok, $message) = match ($result) {
+    Ok($changes) => (true, "Attached: {$changes->attached}, matched: {$changes->updated}, detached: {$changes->detached}\n"),
+    Err(TransactionFailure::Read($error)) => match ($mode == 'replace' && $error == SqliteFailure::TooManyRows) {
+        true => (false, "Book already has more than 128 tags\n"),
+        false => (false, "Cannot read current tag assignments\n"),
+    },
+    Err(TransactionFailure::Database($error)) => match ($error) {
+        SqliteWriteFailure::Constraint => (false, "Use an existing book and distinct, existing tag codes\n"),
+        SqliteWriteFailure::Busy => (false, "Catalog is busy\n"),
+        SqliteWriteFailure::CommitUnknown => (false, "Check the catalog before retrying; commit outcome unknown\n"),
+        SqliteWriteFailure::TooManyChanges => (false, "Too many changes; tag priorities rolled back\n"),
+        SqliteWriteFailure::TooLarge => (false, "Tag list exceeds the binding limit\n"),
+        SqliteWriteFailure::Query => (false, "Cannot run the tag update\n"),
+        SqliteWriteFailure::Io => (false, "Catalog storage unavailable\n"),
+    },
+    Err($error) => (false, "Cannot set tag priorities\n"),
+};
+if (!$ok) {
+    Stderr::write($message);
+    return ExitStatus::Failure;
+}
+echo $message;
