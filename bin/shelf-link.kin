@@ -3,10 +3,11 @@ use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Http\FieldFailure;
 use Kin\Http\Fields;
-use Kin\Http\FormFeedback;
 use Kin\Http\Query;
 use Kin\Http\QueryField;
 use Kin\Http\Url;
+use Kin\Http\ValidationErrors;
+use Kin\Http\ValidationFailure;
 use Kin\IO\Stderr;
 
 #[Input(strict: true)] #[Record] final class ShelfBook
@@ -62,12 +63,13 @@ if ($fields == null) {
     Stderr::write("Invalid form encoding\n");
     return ExitStatus::Failure;
 }
-(?List<ShelfBook>, String) $result = match (readBooks($fields, $indexed)) {
+(?List<ShelfBook>, String) $result = match (ValidationErrors::collect(readBooks($fields, $indexed))) {
     Ok($input) => ($input, ''),
-    Err($errors) => (null, match (FormFeedback::errorsOnly($errors)) {
-        Ok($feedback) => match (Json::encode($feedback->errors)) { Ok($json) => $json, Err($error) => 'Invalid books' },
-        Err($error) => 'Invalid form fields',
+    Err(ValidationFailure::Invalid($details)) => (null, match (Json::encode($details->errors)) {
+        Ok($json) => $json, Err($error) => 'Invalid books',
     }),
+    Err(ValidationFailure::UnexpectedFields) => (null, 'Invalid form fields'),
+    Err(ValidationFailure::Configuration($reason)) => (null, 'Invalid form fields'),
 };
 readonly ($list, $message) = $result;
 if ($list == null) {

@@ -31,7 +31,7 @@ kin build bin/shelf-link.kin
 
 Each book requires a title of 1 to 160 characters. Both formats keep titles exactly as decoded. For optional authors, `#[TrimAscii]` removes leading and trailing ASCII spaces before the 80-character check. A spaces-only author adds no byline. Capitalization, internal spaces and nonbreaking spaces stay intact.
 
-Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. `FormFeedback::errorsOnly` builds the error codes without taking the submitted fields or a form ID. The command prints only the field map.
+Omit the entire `next` section for one book. Even `next[author]=` starts the second book, so `first[title]=Emma&next[author]=` exits 1 and prints `{"next[title]":"missing"}` to stderr. `ValidationErrors::collect` keeps the validated books on success and distinguishes field errors from unexpected fields and configuration failures. The command prints only the field codes for invalid books, never the submitted values.
 
 For one to eight books, use `--indexed` instead of `first` and `next`. Start at zero and leave no gaps. The command orders rows by index and keeps duplicate books. A repeated leaf in the same row is an error, even if one spelling percent-encodes the brackets.
 
@@ -1237,7 +1237,7 @@ The batch is a `List<String | Request>`. [Request::fromInput](src/Routing/Reques
 
 [Router](src/Routing/Router.kin) resolves each input once and pairs the request with its result in an immutable `(Request, RouteOutcome<String>)` tuple. `partition` splits those pairs into **Matches** (200) and **Misses** (404 or 405). Both groups keep the original order and duplicates, so the last item in **Misses** is the last failed request in the batch.
 
-`groupBy` uses the original request order to show which methods people tried on repeated paths. It ignores queries and fragments. `/` appears first with `GET, POST`, then `/books` with `POST, DELETE, GET`. Unlike an `Allow` header, this list includes unsuccessful attempts and repeats.
+`groupBy` uses the original request order to show which methods people tried on repeated paths. It ignores queries and fragments. `/` appears first with `GET, POST`, then `/books` with `POST, DELETE, GET`. Unlike an `Allow` header, this list includes unsuccessful attempts and repeats. `every` and `any` reuse the `partition` predicate to report whether all, some or none of the attempts matched. Both sample paths show `some matched` because each includes one rejected method.
 
 For reverse lookup, `$router->byHandler()` uses `keyBy` to index [route entries](src/Routing/Route.kin) by handler name. `books.index` identifies `GET /books`. If `GET /library` also uses `books.index`, the example reports `DuplicateKey(1, 3)` instead of choosing a route. These are zero-based positions in registration order, counting each method separately. Forward routing still works with shared handlers.
 

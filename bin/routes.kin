@@ -4,6 +4,7 @@ use App\Routing\HttpMethod;
 use App\Routing\MatchCounts;
 use App\Routing\Request;
 use App\Routing\RequestLines;
+use App\Routing\RouteOutcome;
 use App\Routing\RoutePresenter;
 use App\Routing\Router;
 use App\Routing\ShowMethods;
@@ -32,13 +33,14 @@ readonly List<String | Request> $requests = [
 readonly $detailed = new RoutePresenter(policy: new ShowMethods());
 readonly $masked = new RoutePresenter(policy: new HideMethods());
 readonly $status = new RoutePresenter(policy: new StatusCode());
+readonly $matched = fn ((Request, RouteOutcome<String>) $pair) {
+    readonly (_, $route) = $pair;
+    return $status->describe($route) == 200;
+};
 
 foreach ([[], $requests->append(value: '/health')] as $batch) {
     $resolved = $batch->map(fn ($input) => $router->resolveInput($input));
-    readonly ($hits, $misses) = $resolved->partition(fn ($pair) {
-        readonly (_, $route) = $pair;
-        return $status->describe($route) == 200;
-    });
+    readonly ($hits, $misses) = $resolved->partition($matched);
     if (!$hits->isEmpty()) { echo "Matches\n"; }
     foreach ($hits as $hit) {
         readonly ($request, $route) = $hit;
@@ -76,7 +78,11 @@ foreach ([[], $requests->append(value: '/health')] as $batch) {
                 readonly ($request, _) = $visit;
                 return $request->method->value;
             });
-            echo "Methods tried on {$routePath}: " . $methods->join(', ') . "\n";
+            $summary = match ($visits->every($matched)) {
+                true => 'all matched',
+                false => match ($visits->any($matched)) { true => 'some matched', false => 'none matched' },
+            };
+            echo "Methods tried on {$routePath}: " . $methods->join(', ') . " ({$summary})\n";
         }
     }
 }
