@@ -5,6 +5,7 @@ use Kin\Database\Query;
 use Kin\Database\ReadTransactionFailure;
 use Kin\Database\Sqlite;
 use Kin\Database\SqliteFailure;
+use Kin\Database\StringIdCursor;
 use Kin\IO\Stderr;
 
 #[Row] #[Json] #[Record] final class ListEntry
@@ -19,33 +20,63 @@ use Kin\IO\Stderr;
     public List<ListEntry> $entries;
 }
 
+#[Json] #[Record] final class ManifestPage
+{
+    public List<ReadingList> $items;
+    public List<String> $resume;
+}
+
+function pageResult(List<ReadingList> $items, ?StringIdCursor<String> $cursor): ManifestPage
+{
+    if ($cursor == null) { return new ManifestPage($items, []); }
+    return new ManifestPage($items, [$cursor->value, $cursor->id]);
+}
+
 #[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
-?Int $position = match (Json::decode<Int>($args[0] ?? '')) {
+readonly $first = $args[0] ?? '';
+readonly $paged = $first == 'after' || $first == 'before';
+readonly $code = $args[2] ?? '';
+?Int $position = match (Json::decode<Int>($first)) {
     Ok($number) => $number,
     Err($error) => null,
 };
-if ($args->count() > 1 || ($args->count() == 1 && $position == null)) {
-    Stderr::write("Usage: list-manifest --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- BOOK_POSITION]\n");
+if ($paged && $args->count() != 1 && ($args->count() != 3 || $code == '' || $code->byteLength() > 32) ||
+    !$paged && ($args->count() > 1 || ($args->count() == 1 && $position == null))) {
+    Stderr::write("Usage: list-manifest --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- BOOK_POSITION | after|before [NAME CODE]]\n");
     return ExitStatus::Usage;
 }
 
-$result = Sqlite::readTransaction<List<ReadingList>, String>('catalog', fn ($tx) {
-    if ($position != null) {
-        return $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
-            ->with(entries: ReadingListRelation::Entries->where('book_position', $position), maxRows: 900), maxRows: 100);
+?StringIdCursor<String> $cursor = null;
+if ($args->count() == 3) { $cursor = new StringIdCursor($args[1] ?? '', $code); }
+$result = Sqlite::readTransaction<ManifestPage, String>('catalog', fn ($tx) {
+    if ($first == 'after') {
+        $forward = $tx->page<ReadingList>(Query::table('reading_lists')->orderBy('name')->orderBy('code')
+            ->with(entries: ReadingListRelation::Entries, maxRows: 998), size: 2, after: $cursor)?;
+        return Ok(pageResult($forward->items, $forward->next));
     }
-    return $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
-        ->with(entries: ReadingListRelation::Entries, maxRows: 900), maxRows: 100);
+    if ($first == 'before') {
+        $backward = $tx->page<ReadingList>(Query::table('reading_lists')->orderBy('name')->orderBy('code')
+            ->with(entries: ReadingListRelation::Entries, maxRows: 998), size: 2, before: $cursor)?;
+        return Ok(pageResult($backward->items, $backward->previous));
+    }
+    if ($position != null) {
+        $matches = $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
+            ->with(entries: ReadingListRelation::Entries->where('book_position', $position), maxRows: 900), maxRows: 100)?;
+        return Ok(new ManifestPage($matches, []));
+    }
+    $lists = $tx->all<ReadingList>(Query::table('reading_lists')->orderBy('name')
+        ->with(entries: ReadingListRelation::Entries, maxRows: 900), maxRows: 100)?;
+    return Ok(new ManifestPage($lists, []));
 });
 
 readonly ($ok, $message) = match ($result) {
-    Ok($lists) => match (Json::encode($lists)) {
+    Ok($page) => match (match ($paged) { true => Json::encode($page), false => Json::encode($page->items) }) {
         Ok($json) => (true, $json),
         Err($error) => (false, 'Cannot encode the list manifest'),
     },
     Err(ReadTransactionFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
-        true => (false, 'Manifest exceeds 100 lists or 900 total entries'),
+        true => (false, match ($paged) { true => 'Page exceeds 998 total entries', false => 'Manifest exceeds 100 lists or 900 total entries' }),
         false => (false, 'Cannot read the list manifest'),
     },
     Err(ReadTransactionFailure::Busy) => (false, 'Catalog is busy'),

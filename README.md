@@ -246,6 +246,10 @@ kin build bin/list-manifest.kin
 
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- 2
+  ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- after
+  ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- after Weekend 01
+  ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- before
+  ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- before Weekend 1
 )
 ```
 
@@ -271,6 +275,18 @@ The [list manifest](bin/list-manifest.kin) uses `with(entries: ReadingListRelati
 Append `-- 2` to see where book 2 appears. `ReadingListRelation::Entries->where('book_position', $position)` filters only the entries. List `01` keeps `[{"book_position":2}]` and the other three lists keep `[]`. Repeated appearances stay in the result. If no entry matches, every list still appears with `entries: []`.
 
 The 900-entry limit counts only matching entries **across all lists**. A 101st list or a 901st matching entry fails the command without partial output. An empty directory returns `[]` and skips the entry query.
+
+### Page through lists with their entries
+
+Instead of a book position, pass `after` or `before` to read two lists at a time. The first `after` page returns:
+
+```json
+{"items":[{"code":"A","name":"Classics","entries":[]},{"code":"01","name":"Weekend","entries":[{"book_position":2},{"book_position":1}]}],"resume":["Weekend","01"]}
+```
+
+Keep the direction and pass both `resume` values as separate arguments until `resume` is empty. The code distinguishes lists named Weekend. Each call takes a fresh snapshot, so a rename between calls can move a list across the cursor.
+
+`$tx->page` with a final `->with(...)` loads entries only for visible lists. Two lists leave room for 998 entries in the 1,000-row transaction budget. A 999th entry on the page fails the command without partial output. Kin checks for another list without charging its row or bytes to this page or fetching its entries.
 
 ## Edit the featured shelf offline
 
@@ -367,7 +383,7 @@ For the last page of either route, start with `?before=null`. The server passes 
 
 The catalog and signed feed share [PageInput](src/Http/PageInput.kin). Its `#[AtMostOne('before', 'after', group: 'pagination')]` rule allows the first page without a cursor and rejects both directions together. Bare, empty, repeated or unknown keys also return 400. The handlers still decode the cursor or verify its signature for the requested direction before reading books.
 
-`position` is the projected `Schema::id` from the first migration. Both routes reapply the featured filter to a fresh snapshot. Changes behind the cursor can be missed, and renaming a book between title pages can skip or repeat it. `kin permissions` shows a maximum of 26 rows because Kin checks one extra row to decide whether another page exists. Neither cursor needs a new grant.
+`position` is the projected `Schema::id` from the first migration. Both routes reapply the featured filter to a fresh snapshot. Changes behind the cursor can be missed, and renaming a book between title pages can skip or repeat it. `kin permissions` reports `maxRows: 25` and `maxLookaheadRows: 1` separately. Neither cursor needs a new grant.
 
 For shareable links, start at `/browse` or `/browse/titles`. These routes return the same JSON as the shelf routes, but accept only `CursorToken` values for `after` and `before`. Follow the path inside the HTTP `Link` header, for example `</browse?after=MTppOjI1>; rel=next`. To walk backward, start at `/shelf?before=null` or `/shelf/titles?before=null` and follow `rel=prev`. A null cursor produces no link. If a title cursor exceeds 1,024 UTF-8 bytes of title text, the raw JSON cursor remains available for `/shelf/titles` and the server omits the link rather than truncating it.
 
