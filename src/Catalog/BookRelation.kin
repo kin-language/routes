@@ -1,0 +1,10 @@
+namespace App\Catalog;
+
+enum BookRelation
+{
+    #[HasOne('books.position', 'book_ratings.book_position')]
+    case Rating;
+
+    #[HasOne('books.position', 'book_credits.book_position')]
+    case Credit;
+}

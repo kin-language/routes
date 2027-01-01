@@ -264,9 +264,9 @@ On the second book, `add` keeps `garden` at priority 1, leaves the unlisted `cla
 
 The last command expects only `garden` among the two selected tags on book 1. It removes `garden`, adds `romance` at the default priority 0 and preserves the omitted `classic` at priority 1. Replaying the same command fails without undoing the toggle. If the outcome is uncertain, check the stored tags before deciding what to do. Refreshing the expectation and retrying could reverse a successful change.
 
-## Set one priority for several tags
+## Set shared or individual tag priorities
 
-[tag-priorities](bin/tag-priorities.kin) takes a mode, book position, integer priority and 1 to 128 distinct tag codes. It applies one `Assignment` record to both new and existing links. Use `upsert` for a partial list. **`replace` detaches every unlisted tag on that book.**
+[tag-priorities](bin/tag-priorities.kin) takes a mode and book position. Follow them with one integer priority and the tag codes, or use `pairs` followed by alternating codes and priorities. Both forms accept 1 to 128 distinct codes. Use `upsert` for a partial list. **`replace` detaches every unlisted tag on that book.**
 
 ```sh
 kin permissions bin/tag-priorities.kin
@@ -281,10 +281,14 @@ kin build bin/tag-priorities.kin
   ./build/tag-priorities "$write" "$read" -- upsert 1 5 classic garden
   ./build/tag-priorities "$write" "$read" -- upsert 1 5 classic garden
   ./build/tag-priorities "$write" "$read" -- replace 1 5 classic garden
+  ./build/tag-priorities "$write" "$read" -- upsert 1 pairs classic 7 romance 2
+  ./build/tag-priorities "$write" "$read" -- replace 1 pairs romance 2 classic 7
 )
 ```
 
 `upsertPivotValues` adds `garden`, sets `classic` to 5 and leaves `romance` at 2. The repeat reports `Attached: 0, matched: 2, detached: 0` because Kin’s `updated` count includes unchanged matches. `syncWithPivotValues` then matches the same two tags and detaches `romance`. Only replacement requires the current set to fit within 128 assignments.
+
+`upsertPivots` then sets `classic` to 7 and adds `romance` at 2, keeping `garden` at 5. `syncPivots` receives the same pairs in reverse order and reports `Attached: 0, matched: 2, detached: 1`. It removes only `garden`. A duplicate code or a missing tag fails the entire transaction.
 
 ## Export books with shared tags
 
@@ -355,6 +359,26 @@ The final command, [tag-summary](bin/tag-summary.kin), uses `withAggregate` to s
   {"position":2,"title":"The Secret Garden","tagCount":2,"topPriority":1}
 ]
 ```
+
+## Add a book and its first rating
+
+[add-to-list](bin/add-to-list.kin) appends a book through `ReadingListRelation::Entries` (`HasMany`). An optional third argument creates the book’s first rating through `BookRelation::Rating` (`HasOne`). The rating belongs to the book across all lists. If the book already has a rating, the transaction rolls back the new list entry and keeps the original rating.
+
+```sh
+kin permissions bin/add-to-list.kin
+kin build bin/add-to-list.kin
+(
+  set -eu
+  catalog=$(mktemp -d /dev/shm/routes-entry.XXXXXXXX)
+  trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
+  python3 examples/new-catalog.py "$catalog"
+  write="--allow-sqlite-write=catalog=$catalog/books.db"
+  ./build/add-to-list "$write" -- A 2 4
+  ./build/add-to-list "$write" -- A 1
+)
+```
+
+The first command creates two rows: an entry for *The Secret Garden* on list `A` and a four-star rating. The second adds *Pride & Prejudice* without changing its five-star rating. Lists allow repeated entries, so running the second command again adds another copy.
 
 ## Look up a reading list by code
 

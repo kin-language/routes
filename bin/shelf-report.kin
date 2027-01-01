@@ -1,17 +1,9 @@
+use App\Catalog\BookRelation;
 use Kin\Cli\ExitStatus;
 use Kin\Database\Query;
 use Kin\Database\ReadTransactionFailure;
 use Kin\Database\Sqlite;
 use Kin\IO\Stderr;
-
-enum BookRelation
-{
-    #[HasOne('books.position', 'book_ratings.book_position')]
-    case Rating;
-
-    #[HasOne('books.position', 'book_credits.book_position')]
-    case Credit;
-}
 
 #[Row] #[Record] final class Book
 {

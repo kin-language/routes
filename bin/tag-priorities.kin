@@ -20,30 +20,57 @@ readonly $mode = $args[0] ?? '';
     Ok($number) => $number,
     Err($error) => null,
 };
-if (($mode != 'upsert' && $mode != 'replace') || $position == null || $priority == null
-    || $args->count() < 4 || $args->count() > 131) {
-    Stderr::write("Usage: tag-priorities --allow-sqlite-write=catalog=PATH --allow-sqlite-transaction-read=catalog -- upsert|replace POSITION PRIORITY CODE [CODE ...]\nSupply 1 to 128 tag codes. Replace detaches omitted tags.\n");
+readonly $pairs = ($args[2] ?? '') == 'pairs';
+readonly $count = $args->count() - 3;
+readonly $valid = match ($pairs) {
+    true => $count >= 2 && $count <= 256 && $count % 2 == 0,
+    false => $priority != null && $count >= 1 && $count <= 128,
+};
+if (($mode != 'upsert' && $mode != 'replace') || $position == null || !$valid) {
+    Stderr::write("Usage: tag-priorities --allow-sqlite-write=catalog=PATH --allow-sqlite-transaction-read=catalog -- upsert|replace POSITION (PRIORITY CODE ... | pairs CODE PRIORITY ...)\nSupply 1 to 128 tag codes. Replace detaches omitted tags.\n");
     return ExitStatus::Usage;
 }
 MutableList<String> $codes = [];
-foreach ($args as $index => $code) {
-    if ($index < 3) { continue; }
+MutableList<(String, Assignment)> $assignments = [];
+$index = 3;
+while ($index < $args->count()) {
+    $code = $args[$index] ?? '';
     if ($code == '' || $code->byteLength() > 32) {
         Stderr::write("Tag codes must be 1 to 32 UTF-8 bytes\n");
         return ExitStatus::Usage;
     }
-    $codes[] = $code;
+    $index = $index + 1;
+    if ($pairs) {
+        ?Int $value = match (Json::decode<Int>($args[$index] ?? '')) {
+            Ok($number) => $number,
+            Err($error) => null,
+        };
+        if ($value == null) {
+            Stderr::write("Each tag code needs an integer priority\n");
+            return ExitStatus::Usage;
+        }
+        $assignments[] = ($code, new Assignment($value));
+        $index = $index + 1;
+    } else {
+        $codes[] = $code;
+    }
 }
 readonly $targets = $codes->freeze();
-readonly $assignment = new Assignment($priority);
+readonly $entries = $assignments->freeze();
 $result = match ($mode == 'replace') {
     true => Sqlite::transaction<PivotSyncResult, String>('catalog', fn ($tx) {
+        if ($priority == null) {
+            return $tx->syncPivots(BookTagRelation::Tags, parent: $position, entries: $entries, maxCurrent: 128);
+        }
         return $tx->syncWithPivotValues(BookTagRelation::Tags,
-            parent: $position, targets: $targets, pivot: $assignment, maxCurrent: 128);
+            parent: $position, targets: $targets, pivot: new Assignment($priority), maxCurrent: 128);
     }, maxChanges: 256),
     false => Sqlite::transaction<PivotSyncResult, String>('catalog', fn ($tx) {
+        if ($priority == null) {
+            return $tx->upsertPivots(BookTagRelation::Tags, parent: $position, entries: $entries);
+        }
         return $tx->upsertPivotValues(BookTagRelation::Tags,
-            parent: $position, targets: $targets, pivot: $assignment);
+            parent: $position, targets: $targets, pivot: new Assignment($priority));
     }, maxChanges: 128),
 };
 readonly ($ok, $message) = match ($result) {
