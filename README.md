@@ -258,6 +258,8 @@ kin build bin/recent-entries.kin
   ./build/list-membership "$live" -- 2 01
   # [{"code":"01","name":"Weekend","total":2,"containsBook":true}]
   ./build/list-counts "$live" -- 2
+  ./build/list-counts "$live" -- 2 ranked
+  # [{"code":"01","name":"Weekend","total":2,"matching":1}]
   ./build/list-ranges "$live"
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- 2
@@ -308,7 +310,9 @@ Pass a book position to [list-counts](bin/list-counts.kin). For book 2, the samp
 
 `withCount` uses `ReadingListRelation::Entries` twice in one live read. `total` counts every entry. `matching` counts only entries for the requested book, including repeats. An unknown position leaves totals unchanged and gives zero matches on every list.
 
-Only the list rows count toward the 100-row limit. A 101st list fails the command without partial JSON. The command needs only the live read grant because it never loads the entries. `kin permissions` shows both fields under `relationshipCounts`.
+Append `ranked` to see only lists containing that book, most appearances first. After `withCount`, `having('matching', '>', 0)` removes zero matches. `orderByDesc('matching')->orderBy('code')` breaks ties by the list’s unique code in binary order. `total` still counts all entries. An unknown book returns `[]` in this mode.
+
+The 100-list limit applies after filtering. A 101st qualifying list fails the command without partial JSON, so `ranked` never silently truncates the result. Both modes need only the live read grant. `kin permissions` shows both counts under `relationshipCounts` and the ranked query’s `having` and `orderBy` clauses.
 
 ### Find the shelf positions each list spans
 

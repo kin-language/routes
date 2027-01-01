@@ -17,20 +17,28 @@ use Kin\IO\Stderr;
 
 #[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
+readonly $ranked = ($args[1] ?? '') == 'ranked';
 ?Int $position = match (Json::decode<Int>($args[0] ?? '')) {
     Ok($number) => $number,
     Err($error) => null,
 };
-if ($args->count() != 1 || $position == null) {
-    Stderr::write("Usage: list-counts --allow-sqlite-live-read=catalog=PATH -- BOOK_POSITION\n");
+if ($position == null || ($args->count() != 1 && !($args->count() == 2 && $ranked))) {
+    Stderr::write("Usage: list-counts --allow-sqlite-live-read=catalog=PATH -- BOOK_POSITION [ranked]\n");
     return ExitStatus::Usage;
 }
 
-readonly $result = Sqlite::liveAll<ListCounts>('catalog', Query::table('reading_lists')
-    ->orderBy('name')->orderBy('code')->withCount(
-        total: ReadingListRelation::Entries,
-        matching: ReadingListRelation::Entries->where('book_position', $position)
-    ), maxRows: 100);
+readonly $result = match ($ranked) {
+    true => Sqlite::liveAll<ListCounts>('catalog', Query::table('reading_lists')
+        ->withCount(
+            total: ReadingListRelation::Entries,
+            matching: ReadingListRelation::Entries->where('book_position', $position)
+        )->having('matching', '>', 0)->orderByDesc('matching')->orderBy('code'), maxRows: 100),
+    false => Sqlite::liveAll<ListCounts>('catalog', Query::table('reading_lists')
+        ->orderBy('name')->orderBy('code')->withCount(
+            total: ReadingListRelation::Entries,
+            matching: ReadingListRelation::Entries->where('book_position', $position)
+        ), maxRows: 100),
+};
 readonly ($ok, $message) = match ($result) {
     Ok($rows) => match (Json::encode($rows)) {
         Ok($json) => (true, $json),
@@ -38,7 +46,7 @@ readonly ($ok, $message) = match ($result) {
     },
     Err(SqliteLiveFailure::Busy) => (false, 'Catalog is busy'),
     Err(SqliteLiveFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
-        true => (false, 'Directory exceeds 100 lists'),
+        true => (false, match ($ranked) { true => 'More than 100 matching lists', false => 'Directory exceeds 100 lists' }),
         false => (false, 'Cannot read list counts'),
     },
 };
