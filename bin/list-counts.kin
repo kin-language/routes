@@ -1,0 +1,50 @@
+use App\Catalog\ReadingListRelation;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteFailure;
+use Kin\Database\SqliteLiveFailure;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class ListCounts
+{
+    public String $code;
+    public String $name;
+    public Int $total;
+    public Int $matching;
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+?Int $position = match (Json::decode<Int>($args[0] ?? '')) {
+    Ok($number) => $number,
+    Err($error) => null,
+};
+if ($args->count() != 1 || $position == null) {
+    Stderr::write("Usage: list-counts --allow-sqlite-live-read=catalog=PATH -- BOOK_POSITION\n");
+    return ExitStatus::Usage;
+}
+
+readonly $result = Sqlite::liveAll<ListCounts>('catalog', Query::table('reading_lists')
+    ->orderBy('name')->orderBy('code')->withCount(
+        total: ReadingListRelation::Entries,
+        matching: ReadingListRelation::Entries->where('book_position', $position)
+    ), maxRows: 100);
+readonly ($ok, $message) = match ($result) {
+    Ok($rows) => match (Json::encode($rows)) {
+        Ok($json) => (true, $json),
+        Err($error) => (false, 'Cannot encode list counts'),
+    },
+    Err(SqliteLiveFailure::Busy) => (false, 'Catalog is busy'),
+    Err(SqliteLiveFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
+        true => (false, 'Directory exceeds 100 lists'),
+        false => (false, 'Cannot read list counts'),
+    },
+};
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+echo $message . "\n";
+return ExitStatus::Success;

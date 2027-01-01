@@ -223,6 +223,8 @@ Codes match byte for byte. Three lists share the name Weekend: `01`, `1` and `a`
 kin permissions bin/reading-list.kin
 kin build bin/reading-list.kin
 kin build bin/reading-lists.kin
+kin permissions bin/list-counts.kin
+kin build bin/list-counts.kin
 kin permissions bin/list-manifest.kin
 kin build bin/list-manifest.kin
 kin permissions bin/list-titles.kin
@@ -248,6 +250,7 @@ kin build bin/recent-entries.kin
   ./build/reading-lists "$live" -- name before Weekend 1
   # {"items":[{"code":"A","name":"Classics"},{"code":"01","name":"Weekend"}],"resume":[]}
 
+  ./build/list-counts "$live" -- 2
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- 2
   ./build/list-manifest "$live" --allow-sqlite-read-scope=catalog -- containing 2
@@ -266,6 +269,23 @@ kin build bin/recent-entries.kin
 The plural [reading-lists command](bin/reading-lists.kin) pages through the directory two lists at a time. Choose `code` or `name`, then `after` to start at the beginning or `before` to start at the end. Keep both arguments and append each `resume` value as a separate argument for the next call. Stop at `[]`. Even when walking backward, each page stays in ascending order.
 
 In code order, `livePage` uses the string primary key directly. The forward `StringPage` gives the last visible code as `next` when more rows follow. In name order, `StringIdCursor<String>` pairs the name with the exact code so ties can span pages. Backward pages use `previous` from the first visible row when earlier rows exist.
+
+### Count a book’s appearances in each list
+
+Pass a book position to [list-counts](bin/list-counts.kin). For book 2, the sample catalog returns:
+
+```json
+[
+  {"code":"A","name":"Classics","total":0,"matching":0},
+  {"code":"01","name":"Weekend","total":2,"matching":1},
+  {"code":"1","name":"Weekend","total":0,"matching":0},
+  {"code":"a","name":"Weekend","total":0,"matching":0}
+]
+```
+
+`withCount` uses `ReadingListRelation::Entries` twice in one live read. `total` counts every entry. `matching` counts only entries for the requested book, including repeats. An unknown position leaves totals unchanged and gives zero matches on every list.
+
+Only the list rows count toward the 100-row limit. A 101st list fails the command without partial JSON. The command needs only the live read grant because it never loads the entries. `kin permissions` shows both fields under `relationshipCounts`.
 
 ### Export every list, including empty ones
 
