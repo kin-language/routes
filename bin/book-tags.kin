@@ -26,39 +26,81 @@ use Kin\IO\Stderr;
     public List<Tag> $tags;
 }
 
+#[Json] #[Record] final class TagPage
+{
+    public List<TaggedBook> $items;
+    public ?Int $resume;
+}
+
 #[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::SqliteReadScope, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
 readonly $mode = $args[0] ?? '';
 readonly $code = $args[1] ?? '';
-if ($args->count() != 0 && !($mode == 'highlighted' && $args->count() == 1)
-    && !($mode == 'matching' && $args->count() == 2 && $code != '' && $code->byteLength() <= 32)) {
-    Stderr::write("Usage: book-tags --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- highlighted|matching TAG_CODE]\n");
+readonly $matching = $mode == 'matching';
+readonly $offset = match ($matching) { true => 2, false => 0 };
+readonly $direction = $args[$offset] ?? '';
+readonly $paged = $direction == 'after' || $direction == 'before';
+?Int $cursor = match (Json::decode<Int>($args[$offset + 1] ?? '')) {
+    Ok($number) => $number,
+    Err($error) => null,
+};
+readonly $valid = match ($paged) {
+    true => $args->count() == $offset + 1 || ($args->count() == $offset + 2 && $cursor != null),
+    false => $args->count() == $offset || ($mode == 'highlighted' && $args->count() == 1),
+};
+if (!$valid || ($matching && ($code == '' || $code->byteLength() > 32))) {
+    Stderr::write("Usage: book-tags --allow-sqlite-live-read=catalog=PATH --allow-sqlite-read-scope=catalog [-- highlighted | [matching TAG_CODE] [after|before [POSITION]]]\n");
     return ExitStatus::Usage;
 }
 
-$result = Sqlite::readTransaction<List<TaggedBook>, String>('catalog', fn ($tx) {
-    if ($mode == 'matching') {
-        return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
+$result = Sqlite::readTransaction<TagPage, String>('catalog', fn ($tx) {
+    if ($direction == 'after') {
+        if ($matching) {
+            $matches = $tx->page<TaggedBook>(Query::table('books')->orderBy('position')
+                ->withWhereHas(tags: BookTagRelation::Tags
+                    ->where('code', $code)->where('label', '!=', '')->wherePivot('priority', '>', 0), maxRows: 900), size: 2, after: $cursor)?;
+            return Ok(new TagPage($matches->items, $matches->next));
+        }
+        $forward = $tx->page<TaggedBook>(Query::table('books')->orderBy('position')
+            ->with(tags: BookTagRelation::Tags, maxRows: 900), size: 2, after: $cursor)?;
+        return Ok(new TagPage($forward->items, $forward->next));
+    }
+    if ($direction == 'before') {
+        if ($matching) {
+            $previousMatches = $tx->page<TaggedBook>(Query::table('books')->orderBy('position')
+                ->withWhereHas(tags: BookTagRelation::Tags
+                    ->where('code', $code)->where('label', '!=', '')->wherePivot('priority', '>', 0), maxRows: 900), size: 2, before: $cursor)?;
+            return Ok(new TagPage($previousMatches->items, $previousMatches->previous));
+        }
+        $backward = $tx->page<TaggedBook>(Query::table('books')->orderBy('position')
+            ->with(tags: BookTagRelation::Tags, maxRows: 900), size: 2, before: $cursor)?;
+        return Ok(new TagPage($backward->items, $backward->previous));
+    }
+    if ($matching) {
+        $selected = $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
             ->withWhereHas(tags: BookTagRelation::Tags
-                ->where('code', $code)->where('label', '!=', '')->wherePivot('priority', '>', 0), maxRows: 900), maxRows: 100);
+                ->where('code', $code)->where('label', '!=', '')->wherePivot('priority', '>', 0), maxRows: 900), maxRows: 100)?;
+        return Ok(new TagPage($selected, null));
     }
     if ($mode == 'highlighted') {
-        return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
+        $highlights = $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
             ->with(tags: BookTagRelation::Tags
                 ->where('label', '!=', '')->wherePivot('priority', '>', 0)
-                ->orderByPivotDesc('priority')->orderBy('label'), maxRows: 900), maxRows: 100);
+                ->orderByPivotDesc('priority')->orderBy('label'), maxRows: 900), maxRows: 100)?;
+        return Ok(new TagPage($highlights, null));
     }
-    return $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
-        ->with(tags: BookTagRelation::Tags, maxRows: 900), maxRows: 100);
+    $books = $tx->all<TaggedBook>(Query::table('books')->orderBy('position')
+        ->with(tags: BookTagRelation::Tags, maxRows: 900), maxRows: 100)?;
+    return Ok(new TagPage($books, null));
 });
 
 readonly ($ok, $message) = match ($result) {
-    Ok($books) => match (Json::encode($books)) {
+    Ok($page) => match (match ($paged) { true => Json::encode($page), false => Json::encode($page->items) }) {
         Ok($json) => (true, $json),
         Err($error) => (false, 'Cannot encode book tags'),
     },
     Err(ReadTransactionFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
-        true => (false, 'Export exceeds 100 books or 900 tag assignments'),
+        true => (false, match ($paged) { true => 'Page exceeds 900 tag assignments', false => 'Export exceeds 100 books or 900 tag assignments' }),
         false => (false, 'Cannot read book tags'),
     },
     Err(ReadTransactionFailure::Busy) => (false, 'Catalog is busy'),

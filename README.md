@@ -236,6 +236,8 @@ kin build bin/tag-summary.kin
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- highlighted
   ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- matching classic
+  ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- after 1
+  ./build/book-tags --allow-sqlite-live-read=catalog="$catalog/books.db" --allow-sqlite-read-scope=catalog -- matching classic before 2
   ./build/tag-highlights --allow-sqlite-live-read=catalog="$catalog/books.db" -- with classic
   ./build/tag-highlights --allow-sqlite-live-read=catalog="$catalog/books.db" -- without classic
   ./build/tag-summary --allow-sqlite-live-read=catalog="$catalog/books.db"
@@ -267,6 +269,10 @@ The first two modes keep books with no matching tags. `book-tags -- matching cla
 ```
 
 A missing tag cannot qualify a book. If a selected book also has a positive-priority assignment to a missing tag, the export fails. The same broken assignment on an omitted book or one with zero priority does not affect the result. All three modes allow 100 books and 900 matching assignments in total. Exceeding either limit fails the command without partial JSON.
+
+To page through the full export or `matching TAG_CODE`, append `after` to start at the beginning or `before` to start at the end. Each page returns `items` with up to two books in position order. Pass the integer `resume` after the same direction to continue, keeping the same filter. Stop at `null`. In the sample, `after 1` returns only *The Secret Garden* and `matching classic before 2` returns only *Pride & Prejudice*.
+
+Kin filters books before paging. Only the visible books count toward the page limit of 900 assignments combined. Each book gets its complete list of qualifying tags, including priorities. If the lists exceed the limit, the command fails without printing items or a cursor.
 
 The two [tag-highlights](bin/tag-highlights.kin) commands filter the books themselves. `with classic` returns only *Pride & Prejudice*. `without classic` returns only *The Secret Garden*: its positive priority belongs to `garden`, not `classic`. The requested code, nonempty label and positive priority must all match the same assignment.
 
