@@ -48,8 +48,11 @@ $report = Sqlite::readTransaction<ShelfReport, String>('catalog', fn ($tx) {
         Query::table('books')->where('featured', 1)->orderBy('position'), maxRows: 100)?;
     $review = $tx->all<Book>(Query::table('books')
         ->leftJoin('book_ratings', 'books.position', 'book_ratings.book_position')
-        ->onValue('book_ratings.stars', 5)
-        ->where('books.featured', 1)->whereNull('book_ratings.book_position')
+        ->where('books.featured', 1)
+        ->whereAnyOf([
+            Query::whereNull('book_ratings.book_position'),
+            Query::where('book_ratings.stars', '!=', 5),
+        ])
         ->orderBy('books.position')->select(title: 'books.title'), maxRows: 100)?;
     $available = $tx->all<Book>(
         Query::table('books')->where('featured', 0)->orderBy('position'), maxRows: 100)?;

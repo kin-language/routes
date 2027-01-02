@@ -622,7 +622,7 @@ Give this command only `--allow-sqlite-live-read=catalog=PATH`. It cannot change
 
 The [shelf report](bin/shelf-report.kin) adds `--allow-sqlite-read-scope=catalog` to that live grant. It lists featured and available books, then uses `join` to show available books with at least four stars, highest rating first and shelf position first within ties. If any list exceeds 100 books, the command exits 1 without printing a partial report.
 
-`Featured without five stars` lists featured copies that are unrated or have one to four stars. After `leftJoin` matches ratings by book position, `onValue('book_ratings.stars', 5)` makes only a five-star rating count as a match. `whereNull('book_ratings.book_position')` then keeps the unmatched copies. A five-star rating on another copy of the same title doesn't hide them.
+`Featured without five stars` uses `leftJoin` to match ratings by book position. `whereAnyOf` keeps copies with no rating row or a rating other than five stars. The `books.featured = 1` filter sits outside the group, so neither branch admits an available copy. A five-star rating on another copy of the same title doesn't hide a featured copy that needs review.
 
 `Available picks missing a byline` lists books to credit before featuring them, in shelf order. `whereHas(BookRelation::Rating->where('stars', '>=', 4))` keeps available books rated four or five stars. `whereDoesntHave(BookRelation::Credit)` excludes books with a credit at the same position. A credit for another copy of the same title doesn't count.
 
