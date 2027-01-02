@@ -50,6 +50,17 @@ kin inputs bin/shelf-link.kin | jq '.[] | select(.file == "bin/shelf-link.kin") 
 
 `ReadingList` references `ShelfBook` for `first` and `next`. `IndexedShelf` references the same record at `books[*]`, with a count of 1 to 8. Replace `*` with a numeric index when submitting a field, for example `books[0][author]`. Look under `ShelfBook` to see why only the author gets `TrimAscii`.
 
+## Find request input checks
+
+To see where Routes reads request JSON or validates fields without starting a server, list the checked calls with their one-based line and column:
+
+```sh
+kin inputs --no-dev --sites bin/feature-server.kin |
+  jq -r '.[] | select(.kind == "request-json" or .kind == "fields") | "\(.file):\(.line):\(.column) \(.method) <\(.type)>"'
+```
+
+The two `BookInput` reads are in [feature-server](bin/feature-server.kin) and [BookPreview](src/Http/BookPreview.kin). [ReadingProgress](src/Http/ReadingProgress.kin) validates three actions in one call, so its type is a single union. The report includes shared code even when this listener never calls it. Follow each `fields` call back to its source to distinguish a query from a submitted form.
+
 ## Preview a public URL offline
 
 The [url command](bin/url.kin) matches the encoded path against the demo’s GET routes. It makes no network request. Use public examples only: the command prints the full normalized link, including query values and the fragment.
