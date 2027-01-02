@@ -1,19 +1,13 @@
 use App\Routing\HttpMethod;
 use App\Routing\Request;
 use App\Routing\RoutePresenter;
+use App\Routing\RouteSnapshot;
 use App\Routing\StatusCode;
 use Kin\Cli\ExitStatus;
 use Kin\IO\Stderr;
 use Kin\IO\Stdin;
 use function App\Routing\demoRouter;
 use function App\Routing\routeErrors;
-
-#[Json] #[Record] final class RouteSnapshot
-{
-    #[Count(min: 1, max: 4096)] #[MaxCodePoints(8192)] public List<String> $paths;
-    public Option<HttpMethod> $method;
-    #[MaxBytes(1048576)] public Option<?JsonSubtree> $context;
-}
 
 #[Json] #[Record] final class SnapshotResult
 {

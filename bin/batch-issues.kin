@@ -1,17 +1,32 @@
 use App\Routing\Request;
+use App\Routing\RouteSnapshot;
+use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Http\JsonCode;
 use Kin\Http\JsonIssue;
 use Kin\IO\Stderr;
 use Kin\IO\Stdin;
 
-#[Effects(Effect::Stdin, Effect::Stdout, Effect::Stderr)]
+#[Effects(Effect::Args, Effect::Stdin, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+if (!$args->isEmpty() && ($args->count() != 1 || ($args[0] ?? '') != '--snapshot')) {
+    Stderr::write("Usage: batch-issues --allow-stdin [-- --snapshot]\n");
+    return ExitStatus::Usage;
+}
 ?List<JsonIssue> $issues = match (Stdin::readText(maxBytes: 1048576)) {
-    Ok($text) => match (Json::validateEach<Request>($text)) {
-        Ok($requests) => [],
-        Err($errors) => $errors->map(fn ($error) => JsonIssue::fromJson(
-            $error, paths: ['', '/path', '/method'], rows: true
-        )),
+    Ok($text) => match ($args->isEmpty()) {
+        true => match (Json::validateEach<Request>($text)) {
+            Ok($requests) => [],
+            Err($errors) => $errors->map(fn ($error) => JsonIssue::fromJson(
+                $error, paths: ['', '/path', '/method'], rows: true
+            )),
+        },
+        false => match (Json::validate<RouteSnapshot>($text)) {
+            Ok($snapshot) => [],
+            Err($errors) => $errors->map(fn ($error) => JsonIssue::fromJsonRows(
+                $error, at: '/paths', paths: ['']
+            )),
+        },
     },
     Err(IoFailure::TooLarge) => [new JsonIssue(JsonCode::TooLarge)],
     Err(IoFailure::InvalidUtf8) => [new JsonIssue(JsonCode::InvalidUtf8)],

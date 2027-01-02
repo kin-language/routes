@@ -1,0 +1,8 @@
+namespace App\Routing;
+
+#[Json] #[Record] final class RouteSnapshot
+{
+    #[Count(min: 1, max: 4096)] #[MaxCodePoints(8192)] public List<String> $paths;
+    public Option<HttpMethod> $method;
+    #[MaxBytes(1048576)] public Option<?JsonSubtree> $context;
+}

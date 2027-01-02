@@ -1073,6 +1073,13 @@ printf '%s\n' '[{"path":"/","extra":true}]' | ./build/batch-issues --allow-stdin
 
 `JsonIssue::fromJson` hides paths by default. With `rows: true`, the command allows only the row itself (`''`), `/path` and `/method`, keeping the original row index. Unknown and duplicate keys always have a null path. Use `batch` locally for detailed diagnostics including key names and syntax offsets.
 
+For a [snapshot](src/Routing/RouteSnapshot.kin), pass `--snapshot` after the argument separator. `JsonIssue::fromJsonRows` uses `at: '/paths', paths: ['']` to show only the index of an invalid path. Errors about the list itself, the method or the context keep their codes but have a null path.
+
+```sh
+printf '%s\n' '{"paths":["/",false],"method":"PATCH"}' | ./build/batch-issues --allow-stdin -- --snapshot
+# [{"code":"wrong_type","path":"/paths/1"},{"code":"unknown_enum","path":null}]
+```
+
 ## Match a batch with optional context
 
 The [snapshot command](bin/snapshot.kin) matches paths offline in input order, including duplicates. `method` applies to the whole batch. Its `Option<HttpMethod>` accepts `GET`, `POST` or `DELETE`. Omitting it selects GET; explicit `null` is invalid.
