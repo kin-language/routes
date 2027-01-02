@@ -19,7 +19,7 @@ function demoPaths(): Map<String, Map<String, String>>
 #[Pure]
 function routeJson(String $json, Router $router, RoutePresenter<Int> $status, Bool $lines = false): (Bool, String)
 {
-    return match (Json::validate<List<Request>>($json)) {
+    return match (Json::validateEach<Request>($json)) {
         Ok($batch) => formatCodes($batch->map(fn ($request) => $status->describe($router->resolve($request))), $lines),
         Err($errors) => (false, routeErrors($errors)),
     };

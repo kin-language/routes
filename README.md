@@ -1044,7 +1044,7 @@ printf '%s\n' '[{"path":"/"},{"path":"/books","method":"DELETE"}]' | ./build/bat
 
 `Options::parse` reads the words that `Args::all()` receives after `--`. The flag and format can appear in either order. `--format=json` is the default. Use `=` for the format value. Unknown or repeated options, positional arguments, invalid formats and a missing `--allow-stdin` grant exit 2 before reading input. Option indexes start at zero after the separator.
 
-`#[Effects]` declares argument access, stdin, stdout and stderr. If reading or processing the batch fails, the command writes diagnostics to stderr, leaves stdout empty and exits 1. `Json::validate<List<Request>>` reports multiple problems in one pass. The first number in each JSON Pointer is the zero-based request index:
+`#[Effects]` declares argument access, stdin, stdout and stderr. If reading or processing the batch fails, the command writes diagnostics to stderr, leaves stdout empty and exits 1. `Json::validateEach<Request>` checks each request independently and returns the list only if every row passes. The first number in each JSON Pointer is the zero-based request index:
 
 ```sh
 printf '%s\n' '[{"path":"/"},{"method":"PATCH"},{"path":false}]' | ./build/batch --allow-stdin
