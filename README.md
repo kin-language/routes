@@ -462,6 +462,18 @@ kin build bin/recent-entries.kin
 
 `reading-list` returns books in `list_entries.id` order, so a book can appear more than once. The joined query fails without partial output above 100 entries.
 
+For an imported catalog where `list_code` is indexed text without a foreign key, start from the entries instead. This alternative to the `reading-list` query uses `lookup` for the imported code and keeps the foreign-key join for the book:
+
+```php
+readonly $entries = Sqlite::liveAll<ReadingEntry>('catalog', Query::table('list_entries')
+    ->lookup('reading_lists', 'list_entries.list_code', 'reading_lists.code')
+    ->join('books', 'list_entries.book_position', 'books.position')
+    ->where('reading_lists.code', $code)->orderBy('list_entries.id')
+    ->select(name: 'reading_lists.name', title: 'books.title'), maxRows: 100);
+```
+
+`entries_by_list` starts with `list_code`, and `reading_lists.code` is a text primary key. An unknown code drops out of the result. `A` and `a` stay distinct. The demo catalog enforces both references, so the shipped command keeps its two relationship joins.
+
 The plural [reading-lists command](bin/reading-lists.kin) pages through the directory two lists at a time. Choose `code` or `name`, then `after` to start at the beginning or `before` to start at the end. Keep both arguments and append each `resume` value as a separate argument for the next call. Stop at `[]`. Even when walking backward, each page stays in ascending order.
 
 In code order, `livePage` uses the string primary key directly. The forward `StringPage` gives the last visible code as `next` when more rows follow. In name order, `StringIdCursor<String>` pairs the name with the exact code so ties can span pages. Backward pages use `previous` from the first visible row when earlier rows exist.
