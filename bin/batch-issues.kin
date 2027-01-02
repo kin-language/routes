@@ -1,6 +1,7 @@
 use App\Routing\MatchCounts;
 use App\Routing\Request;
 use App\Routing\RouteSnapshot;
+use App\Routing\ShelfDraft;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
 use Kin\Http\JsonCode;
@@ -11,12 +12,6 @@ use Kin\IO\Stdin;
 #[Json] #[Record] final class CountBatch
 {
     public List<MatchCounts> $counts;
-}
-
-#[Json] #[Record] final class ShelfDraft
-{
-    #[NotBlankAscii] public String $name;
-    #[Count(min: 1, max: 8)] #[MaxCodePoints(160)] #[NotBlankAscii] public List<String> $titles;
 }
 
 enum ReportInput: String
@@ -56,11 +51,7 @@ if ($mode == null || $args->count() > 1 || (!$args->isEmpty() && $mode == Report
         },
         ReportInput::Shelf => match (Json::validate<ShelfDraft>($text)) {
             Ok($draft) => [],
-            Err($errors) => $errors->map(fn ($error) {
-                $field = JsonIssue::fromJson($error, paths: ['/name', '/titles']);
-                if ($field->path != null) { return $field; }
-                return JsonIssue::fromJsonRows($error, at: '/titles', paths: ['']);
-            }),
+            Err($errors) => $errors->map(ShelfDraft::issue(...)),
         },
     },
     Err(IoFailure::TooLarge) => [new JsonIssue(JsonCode::TooLarge)],

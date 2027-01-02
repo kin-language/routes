@@ -1,0 +1,17 @@
+namespace App\Routing;
+
+use Kin\Http\JsonIssue;
+
+#[Json] #[Record] final class ShelfDraft
+{
+    #[NotBlankAscii] public String $name;
+    #[Count(min: 1, max: 8)] #[MaxCodePoints(160)] #[NotBlankAscii] public List<String> $titles;
+
+    #[Pure]
+    public static function issue(JsonFailure $error): JsonIssue
+    {
+        $field = JsonIssue::fromJson($error, paths: ['/name', '/titles']);
+        if ($field->path != null) { return $field; }
+        return JsonIssue::fromJsonRows($error, at: '/titles', paths: ['']);
+    }
+}

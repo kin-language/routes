@@ -1098,6 +1098,20 @@ printf '%s\n' '{"name":" ","titles":["Emma","\t",false]}' | ./build/batch-issues
 
 Only `/name`, `/titles` and individual title indexes can appear in the report. The command checks the draft without saving it or generating a link.
 
+## Trim a shelf before checking lengths
+
+The offline [normalize-shelf command](bin/normalize-shelf.kin) reads up to 1 MiB of JSON. Unlike `batch-issues --shelf`, it prints the cleaned name and titles on success. `#[TrimAscii]` removes ASCII whitespace from both ends of the name and each title before Kin checks for blank text and applies the 160-code-point limit. Internal spaces, nonbreaking spaces, order and duplicates stay intact.
+
+```sh
+kin build bin/normalize-shelf.kin
+printf '%s\n' '{"name":"  Weekend ","titles":["  Emma\t","  C++  & Tea "]}' | ./build/normalize-shelf --allow-stdin
+# {"name":"Weekend","titles":["Emma","C++  & Tea"]}
+printf '%s\n' '{"name":"Weekend","titles":["Emma"," \t ",false]}' | ./build/normalize-shelf --allow-stdin
+# stderr: [{"code":"validation","path":"/titles/1"},{"code":"wrong_type","path":"/titles/2"}]
+```
+
+Supply one to eight titles. A padded 160-code-point title passes if trimming brings it back to 160. Invalid drafts exit 1 with no stdout. The error report uses the same redacted paths as `batch-issues --shelf`.
+
 ## Match a batch with optional context
 
 The [snapshot command](bin/snapshot.kin) matches paths offline in input order, including duplicates. `method` applies to the whole batch. Its `Option<HttpMethod>` accepts `GET`, `POST` or `DELETE`. Omitting it selects GET; explicit `null` is invalid.
