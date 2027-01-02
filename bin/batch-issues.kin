@@ -13,18 +13,25 @@ use Kin\IO\Stdin;
     public List<MatchCounts> $counts;
 }
 
+#[Json] #[Record] final class ShelfDraft
+{
+    #[NotBlankAscii] public String $name;
+    #[Count(min: 1, max: 8)] #[MaxCodePoints(160)] #[NotBlankAscii] public List<String> $titles;
+}
+
 enum ReportInput: String
 {
     case Requests = '';
     case Snapshot = '--snapshot';
     case Counts = '--counts';
+    case Shelf = '--shelf';
 }
 
 #[Effects(Effect::Args, Effect::Stdin, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
 ?ReportInput $mode = match (ReportInput::tryFrom($args[0] ?? '')) { Some($input) => $input, None => null };
 if ($mode == null || $args->count() > 1 || (!$args->isEmpty() && $mode == ReportInput::Requests)) {
-    Stderr::write("Usage: batch-issues --allow-stdin [-- --snapshot|--counts]\n");
+    Stderr::write("Usage: batch-issues --allow-stdin [-- --snapshot|--counts|--shelf]\n");
     return ExitStatus::Usage;
 }
 ?List<JsonIssue> $issues = match (Stdin::readText(maxBytes: 1048576)) {
@@ -46,6 +53,14 @@ if ($mode == null || $args->count() > 1 || (!$args->isEmpty() && $mode == Report
             Err($errors) => $errors->map(fn ($error) => JsonIssue::fromJsonRows(
                 $error, at: '/counts', paths: ['', '/hits', '/total']
             )),
+        },
+        ReportInput::Shelf => match (Json::validate<ShelfDraft>($text)) {
+            Ok($draft) => [],
+            Err($errors) => $errors->map(fn ($error) {
+                $field = JsonIssue::fromJson($error, paths: ['/name', '/titles']);
+                if ($field->path != null) { return $field; }
+                return JsonIssue::fromJsonRows($error, at: '/titles', paths: ['']);
+            }),
         },
     },
     Err(IoFailure::TooLarge) => [new JsonIssue(JsonCode::TooLarge)],

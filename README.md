@@ -1089,6 +1089,15 @@ printf '%s\n' '{"counts":[{"hits":3,"total":2},{"hits":false},{"hits":0,"total":
 
 The comparison involves both fields, so a failed comparison points to the row. Only the row, `/hits` and `/total` are allowed under `/counts`. The report omits submitted values and internal validator names.
 
+Use `--shelf` to check a named reading list with one to eight titles of up to 160 code points each. `#[NotBlankAscii]` rejects an empty name or title and strings containing only ASCII whitespace. It leaves surrounding spaces intact and treats a nonbreaking space as content. Duplicate titles are allowed.
+
+```sh
+printf '%s\n' '{"name":" ","titles":["Emma","\t",false]}' | ./build/batch-issues --allow-stdin -- --shelf
+# [{"code":"validation","path":"/name"},{"code":"validation","path":"/titles/1"},{"code":"wrong_type","path":"/titles/2"}]
+```
+
+Only `/name`, `/titles` and individual title indexes can appear in the report. The command checks the draft without saving it or generating a link.
+
 ## Match a batch with optional context
 
 The [snapshot command](bin/snapshot.kin) matches paths offline in input order, including duplicates. `method` applies to the whole batch. Its `Option<HttpMethod>` accepts `GET`, `POST` or `DELETE`. Omitting it selects GET; explicit `null` is invalid.
