@@ -10,7 +10,7 @@ use Kin\IO\Stderr;
 
 #[Row] #[Json] #[Record] final class Tag
 {
-    public String $code;
+    #[MaxBytes(32)] public String $code;
     public String $label;
     #[Pivot] public Assignment $assignment;
 }

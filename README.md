@@ -294,6 +294,8 @@ kin build bin/tag-priorities.kin
 
 [book-tags](bin/book-tags.kin) uses `BelongsToMany` to read books and their tags in one snapshot. The first query orders books by position. The second follows `book_tags.book_position` and `book_tags.tag_code` to load tags in binary code order. An untagged book keeps an empty `tags` array.
 
+`#[MaxBytes(32)]` gives the JSON `code` field the same UTF-8 byte limit as the catalog key. For example, 16 copies of `é` fit, but adding one ASCII letter exceeds the limit. JSON escapes count by their decoded value.
+
 ```sh
 kin permissions bin/book-tags.kin
 kin build bin/book-tags.kin
@@ -1060,6 +1062,8 @@ The built-in demo still runs with `kin build bin/routes.kin` followed by `./buil
 The [snapshot command](bin/snapshot.kin) matches paths offline in input order, including duplicates. `method` applies to the whole batch. Its `Option<HttpMethod>` accepts `GET`, `POST` or `DELETE`. Omitting it selects GET; explicit `null` is invalid.
 
 `context` uses `Option<?JsonSubtree>`. Omit it to receive only `statuses`, send `null` to get `null` back, or send an object or array to preserve its internal whitespace, key order, number spelling and escapes.
+
+`#[DefaultValue(Option::none())]` lets `new SnapshotResult($codes)` leave `context` out of the response. The command passes the input option through so that an explicit `null` stays distinct from an omitted key.
 
 ```sh
 kin build bin/snapshot.kin
