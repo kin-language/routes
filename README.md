@@ -388,6 +388,8 @@ kin permissions bin/list-books-page.kin
 kin build bin/list-books-page.kin
 kin permissions bin/list-tag-page.kin
 kin build bin/list-tag-page.kin
+kin permissions bin/entries-by-title.kin
+kin build bin/entries-by-title.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-entry.XXXXXXXX)
@@ -415,6 +417,10 @@ kin build bin/list-tag-page.kin
   # {"items":[{"position":3,"title":"A Room with a View","priority":null}],"resume":null}
   ./build/list-tag-page "$live" -- before A classic
   # {"items":[{"position":2,"title":"The Secret Garden","priority":0},{"position":3,"title":"A Room with a View","priority":null}],"resume":2}
+  ./build/entries-by-title "$live" -- after
+  # {"items":[{"title":"A Room with a View","entryId":5,"listCode":"A","position":3},{"title":"Pride & Prejudice","entryId":4,"listCode":"A","position":1}],"resume":["Pride & Prejudice","4"]}
+  ./build/entries-by-title "$live" -- after 'Pride & Prejudice' 4
+  ./build/entries-by-title "$live" -- before
 )
 ```
 
@@ -433,6 +439,12 @@ The cursor uses `books.position` because it identifies a book across all matchin
 [list-tag-page](bin/list-tag-page.kin) takes `after|before LIST_CODE TAG_CODE [POSITION]`. Keep the list and tag fixed as you follow `resume`. A priority of `0` means the book has the tag without a highlight. `null` means the book has no assignment for that tag, even if it has other tags.
 
 `lookup` follows the indexed `list_entries.book_position` to `books.position`. The `leftJoin` matches that position to `book_tags.book_position`, and `onValue` fixes `book_tags.tag_code`. Together they cover the unique `book_tag_pair` index, so each book has at most one matching priority. Putting the tag in `where` would drop books without that tag.
+
+### Page through entries by book title
+
+[entries-by-title](bin/entries-by-title.kin) sorts all reading-list entries by `books.title` in binary order, then by `list_entries.id` from highest to lowest. Each addition keeps its own entry ID, even when the same book appears twice. In the example, the first page ends at *Pride & Prejudice* on list `A` (entry 4). The next starts with the same book on list `01` (entry 2).
+
+Start with `after` for the first page or `before` for the last. Keep the direction and pass both `resume` values as separate arguments, quoting the title. Stop at `[]`. Each page keeps the same title and ID ordering in either direction. Each call reads a fresh snapshot, so renaming a book between calls can move its entries across the cursor.
 
 ## Look up a reading list by code
 

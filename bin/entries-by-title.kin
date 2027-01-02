@@ -1,0 +1,66 @@
+use App\Catalog\ListEntryRelation;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Cursor;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class Entry
+{
+    public String $title;
+    public Int $entryId;
+    public String $listCode;
+    public Int $position;
+}
+
+#[Json] #[Record] final class EntryPage
+{
+    public List<Entry> $items;
+    public List<String> $resume;
+}
+
+function pageResult(List<Entry> $items, ?Cursor<String> $cursor): EntryPage
+{
+    if ($cursor == null) { return new EntryPage($items, []); }
+    return new EntryPage($items, [$cursor->value, "{$cursor->id}"]);
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $direction = $args[0] ?? '';
+?Cursor<String> $cursor = null;
+if ($args->count() == 3) {
+    $cursor = match (Json::decode<Int>($args[2] ?? '')) {
+        Ok($id) => new Cursor($args[1] ?? '', $id), Err($error) => null,
+    };
+}
+if (($direction != 'after' && $direction != 'before') || ($args->count() != 1 && $cursor == null)) {
+    Stderr::write("Usage: entries-by-title --allow-sqlite-live-read=catalog=PATH -- after|before [TITLE ENTRY_ID]\n");
+    return ExitStatus::Usage;
+}
+
+?EntryPage $page = match ($direction == 'before') {
+    true => match (Sqlite::livePage<Entry>('catalog', Query::table('list_entries')
+        ->join(ListEntryRelation::Book)->distinct()->orderBy('books.title')->orderByDesc('list_entries.id')
+        ->select(title: 'books.title', entryId: 'list_entries.id', listCode: 'list_entries.list_code', position: 'books.position'),
+        size: 2, before: $cursor)) {
+        Ok($p) => pageResult($p->items, $p->previous), Err($error) => null,
+    },
+    false => match (Sqlite::livePage<Entry>('catalog', Query::table('list_entries')
+        ->join(ListEntryRelation::Book)->distinct()->orderBy('books.title')->orderByDesc('list_entries.id')
+        ->select(title: 'books.title', entryId: 'list_entries.id', listCode: 'list_entries.list_code', position: 'books.position'),
+        size: 2, after: $cursor)) {
+        Ok($p) => pageResult($p->items, $p->next), Err($error) => null,
+    },
+};
+?String $json = match ($page) {
+    EntryPage $value => match (Json::encode($value)) { Ok($text) => $text, Err($error) => null },
+    null => null,
+};
+if ($json == null) {
+    Stderr::write("Cannot read entries by title\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;
