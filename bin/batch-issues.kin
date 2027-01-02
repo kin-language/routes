@@ -1,0 +1,30 @@
+use App\Routing\Request;
+use Kin\Cli\ExitStatus;
+use Kin\Http\JsonCode;
+use Kin\Http\JsonIssue;
+use Kin\IO\Stderr;
+use Kin\IO\Stdin;
+
+#[Effects(Effect::Stdin, Effect::Stdout, Effect::Stderr)]
+?List<JsonIssue> $issues = match (Stdin::readText(maxBytes: 1048576)) {
+    Ok($text) => match (Json::validateEach<Request>($text)) {
+        Ok($requests) => [],
+        Err($errors) => $errors->map(fn ($error) => JsonIssue::fromJson(
+            $error, paths: ['', '/path', '/method'], rows: true
+        )),
+    },
+    Err(IoFailure::TooLarge) => [new JsonIssue(JsonCode::TooLarge)],
+    Err(IoFailure::InvalidUtf8) => [new JsonIssue(JsonCode::InvalidUtf8)],
+    Err($error) => null,
+};
+if ($issues == null) {
+    Stderr::write("Cannot read batch\n");
+    return ExitStatus::Failure;
+}
+?String $report = match (Json::encode($issues)) { Ok($json) => $json, Err($error) => null };
+if ($report == null) {
+    Stderr::write("Cannot encode issues\n");
+    return ExitStatus::Failure;
+}
+echo $report . "\n";
+return match ($issues->isEmpty()) { true => ExitStatus::Success, false => ExitStatus::Failure };

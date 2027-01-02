@@ -1057,6 +1057,20 @@ Kin reports missing fields when each object closes. A syntax error, duplicate ke
 
 The built-in demo still runs with `kin build bin/routes.kin` followed by `./build/routes`, without a flag or a pipe.
 
+## Share a batch validation report
+
+Use [batch-issues](bin/batch-issues.kin) when someone needs to fix a request without seeing the submitted values or arbitrary key names. It validates the same 1 MiB input as `batch` without routing it. It writes a JSON array to stdout and exits 1 for invalid input. A valid batch, even one containing unknown routes, prints `[]` and exits 0.
+
+```sh
+kin build bin/batch-issues.kin
+printf '%s\n' '[{"method":"PATCH"},false]' | ./build/batch-issues --allow-stdin
+# [{"code":"unknown_enum","path":"/0/method"},{"code":"missing_field","path":"/0/path"},{"code":"wrong_type","path":"/1"}]
+printf '%s\n' '[{"path":"/","extra":true}]' | ./build/batch-issues --allow-stdin
+# [{"code":"unknown_field","path":null}]
+```
+
+`JsonIssue::fromJson` hides paths by default. With `rows: true`, the command allows only the row itself (`''`), `/path` and `/method`, keeping the original row index. Unknown and duplicate keys always have a null path. Use `batch` locally for detailed diagnostics including key names and syntax offsets.
+
 ## Match a batch with optional context
 
 The [snapshot command](bin/snapshot.kin) matches paths offline in input order, including duplicates. `method` applies to the whole batch. Its `Option<HttpMethod>` accepts `GET`, `POST` or `DELETE`. Omitting it selects GET; explicit `null` is invalid.
