@@ -1,0 +1,40 @@
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class Copy
+{
+    public Int $position;
+    public String $title;
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $mode = $args[0] ?? '';
+if ($args->count() != 1 || ($mode != 'first' && $mode != 'later')) {
+    Stderr::write("Usage: title-copies --allow-sqlite-live-read=catalog=PATH -- first|later\n");
+    return ExitStatus::Usage;
+}
+
+readonly $result = match ($mode == 'first') {
+    true => Sqlite::liveAll<Copy>('catalog', Query::table('books')
+        ->whereNotExists(Query::table('books')->as('earlier')
+            ->whereColumn('title', 'books.title')->whereColumn('position', '<', 'books.position'))
+        ->orderBy('position'), maxRows: 100),
+    false => Sqlite::liveAll<Copy>('catalog', Query::table('books')
+        ->whereExists(Query::table('books')->as('earlier')
+            ->whereColumn('title', 'books.title')->whereColumn('position', '<', 'books.position'))
+        ->orderBy('position'), maxRows: 100),
+};
+?String $json = match ($result) {
+    Ok($rows) => match (Json::encode($rows)) { Ok($text) => $text, Err($error) => null },
+    Err($error) => null,
+};
+if ($json == null) {
+    Stderr::write("Cannot read title copies\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;

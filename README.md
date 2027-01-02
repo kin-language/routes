@@ -589,6 +589,29 @@ Kin reads up to 100 lists, 256 entries and 200 distinct books in at most three q
 
 The command chains two `with` calls on `list_entries`. One follows `list_code` to `reading_lists.code`, the other follows `book_position` to `books.position`. Each reads only the distinct keys on the visible page, in the same snapshot. Repeated additions keep their own IDs. An empty page returns `[]` without reading either related table. If either lookup fails, the command prints no partial JSON.
 
+## Find first and later copies of a title
+
+[title-copies](bin/title-copies.kin) shows which shelf positions make a title ambiguous. `first` returns the lowest position for each exact title, including singletons. `later` returns each remaining copy once, even if several earlier copies match. Each mode returns at most 100 books in position order and fails without partial output above that limit.
+
+```sh
+kin permissions bin/title-copies.kin
+kin build bin/title-copies.kin
+(
+  set -eu
+  catalog=$(mktemp -d /dev/shm/routes-copies.XXXXXXXX)
+  trap 'rm -f "$catalog/books.db" "$catalog/books.db-wal" "$catalog/books.db-shm"; rmdir "$catalog"' EXIT
+  python3 examples/new-catalog.py "$catalog"
+  python3 -c 'import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); db.execute("INSERT INTO books SELECT 3, title, 1 FROM books WHERE position = 2"); db.commit()' "$catalog/books.db"
+  live="--allow-sqlite-live-read=catalog=$catalog/books.db"
+  ./build/title-copies "$live" -- first
+  # [{"position":1,"title":"Pride & Prejudice"},{"position":2,"title":"The Secret Garden"}]
+  ./build/title-copies "$live" -- later
+  # [{"position":3,"title":"The Secret Garden"}]
+)
+```
+
+For position 2, position 1 is earlier and position 3 has the same title. Neither satisfies both conditions, so position 2 stays in `first`. `whereExists` requires one row with both an equal title (indexed by `books_title`) and a lower position. `whereNotExists` selects the opposite set.
+
 ## Edit the featured shelf offline
 
 The [featured command](bin/featured.kin) uses `Sqlite::liveAll<ShelfEntry>` to list up to 100 committed books in shelf order. Each run sees a fresh snapshot, so the example below shows `1. Pride & Prejudice (5/5)` before the swap and `2. The Secret Garden (unrated)` afterward. An empty shelf prints `No featured books`.
