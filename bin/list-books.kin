@@ -1,3 +1,4 @@
+use App\Catalog\ListedBook;
 use App\Catalog\ListEntryRelation;
 use Kin\Cli\Args;
 use Kin\Cli\ExitStatus;
@@ -7,12 +8,6 @@ use Kin\Database\SqliteFailure;
 use Kin\Database\SqliteLiveFailure;
 use Kin\IO\Stderr;
 
-#[Row] #[Json] #[Record] final class Book
-{
-    public Int $position;
-    public String $title;
-}
-
 #[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
 readonly $codes = Args::all();
 if ($codes->count() > 256 || $codes->any(fn ($code) => $code == '' || $code->byteLength() > 32)) {
@@ -20,7 +15,7 @@ if ($codes->count() > 256 || $codes->any(fn ($code) => $code == '' || $code->byt
     return ExitStatus::Usage;
 }
 
-readonly $result = Sqlite::liveAll<Book>('catalog', Query::table('list_entries')
+readonly $result = Sqlite::liveAll<ListedBook>('catalog', Query::table('list_entries')
     ->join(ListEntryRelation::Book)
     ->whereIn('list_entries.list_code', $codes)
     ->distinct()->orderBy('books.position')

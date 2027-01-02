@@ -1,0 +1,53 @@
+use App\Catalog\ListedBook;
+use App\Catalog\ListEntryRelation;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Json] #[Record] final class BookPage
+{
+    public List<ListedBook> $items;
+    public ?Int $resume;
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $direction = $args[0] ?? '';
+?List<String> $codes = match (Json::decode<List<String>>($args[1] ?? '', maxCount: 255, maxBytes: 32)) {
+    Ok($list) => $list, Err($error) => null,
+};
+?Int $cursor = match (Json::decode<Int>($args[2] ?? '')) {
+    Ok($position) => $position, Err($error) => null,
+};
+if (($direction != 'after' && $direction != 'before') || $codes == null || $codes->any(fn ($code) => $code == '') ||
+    ($args->count() != 2 && ($args->count() != 3 || $cursor == null))) {
+    Stderr::write("Usage: list-books-page --allow-sqlite-live-read=catalog=PATH -- after|before CODES_JSON [POSITION]\nSupply a JSON array of up to 255 list codes (1 to 32 UTF-8 bytes each).\n");
+    return ExitStatus::Usage;
+}
+
+?BookPage $page = match ($direction == 'before') {
+    true => match (Sqlite::livePage<ListedBook>('catalog', Query::table('list_entries')
+        ->join(ListEntryRelation::Book)->whereIn('list_entries.list_code', $codes)
+        ->distinct()->orderBy('books.position')->select(position: 'books.position', title: 'books.title'),
+        size: 2, before: $cursor)) {
+        Ok($p) => new BookPage($p->items, $p->previous), Err($error) => null,
+    },
+    false => match (Sqlite::livePage<ListedBook>('catalog', Query::table('list_entries')
+        ->join(ListEntryRelation::Book)->whereIn('list_entries.list_code', $codes)
+        ->distinct()->orderBy('books.position')->select(position: 'books.position', title: 'books.title'),
+        size: 2, after: $cursor)) {
+        Ok($p) => new BookPage($p->items, $p->next), Err($error) => null,
+    },
+};
+?String $json = match ($page) {
+    BookPage $value => match (Json::encode($value)) { Ok($text) => $text, Err($error) => null },
+    null => null,
+};
+if ($json == null) {
+    Stderr::write("Cannot read the book page\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;

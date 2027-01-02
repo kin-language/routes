@@ -1,0 +1,7 @@
+namespace App\Catalog;
+
+#[Row] #[Json] #[Record] final class ListedBook
+{
+    public Int $position;
+    public String $title;
+}

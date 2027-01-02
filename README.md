@@ -384,6 +384,8 @@ kin permissions bin/add-to-list.kin
 kin build bin/add-to-list.kin
 kin permissions bin/list-books.kin
 kin build bin/list-books.kin
+kin permissions bin/list-books-page.kin
+kin build bin/list-books-page.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-entry.XXXXXXXX)
@@ -399,6 +401,12 @@ kin build bin/list-books.kin
   # [{"position":1,"title":"Pride & Prejudice"},{"position":2,"title":"The Secret Garden"},{"position":3,"title":"A Room with a View"}]
   ./build/list-books "$live"
   # []
+  ./build/list-books-page "$live" -- after '["01","A"]'
+  # {"items":[{"position":1,"title":"Pride & Prejudice"},{"position":2,"title":"The Secret Garden"}],"resume":2}
+  ./build/list-books-page "$live" -- after '["01","A"]' 2
+  # {"items":[{"position":3,"title":"A Room with a View"}],"resume":null}
+  ./build/list-books-page "$live" -- before '["01","A"]'
+  # {"items":[{"position":2,"title":"The Secret Garden"},{"position":3,"title":"A Room with a View"}],"resume":2}
 )
 ```
 
@@ -407,6 +415,10 @@ The first command creates two rows: an entry for *The Secret Garden* on list `A`
 `LIST_CODE new TITLE` creates an unfeatured book and adds it to the list. Each call creates a distinct book, even if the title already exists. The transaction uses `insertGetId` with `column: 'position'` for the book, then passes that position to `ReadingListRelation::Entries->create` and gets the entry’s `id` back. It needs only the existing write grant. The command prints both IDs after commit. If the list doesn’t exist, SQLite rolls back the book too.
 
 [list-books](bin/list-books.kin) combines up to 256 list codes in shelf order. Lists `01` and `A` share two books, so their five entries produce three books. `distinct()` compares the projected position and title. Repeating a book within a list or across lists returns it once, while different positions with the same title stay separate. The command fails without partial output above 100 distinct books. With no codes, `whereIn` matches nothing.
+
+[list-books-page](bin/list-books-page.kin) reads two distinct books at a time. Pass `after` to start at the lowest position or `before` to start at the highest. Keep the direction and JSON array unchanged and pass `resume` as the last argument until it’s `null`. Both directions display each page in ascending order. The array accepts up to 255 codes, leaving one binding for the cursor.
+
+The cursor uses `books.position` because it identifies a book across all matching entries. Kin checks for another distinct book before returning a cursor. If the lists only contain repeated entries for two books, the first page is full and `resume` is `null`.
 
 ## Look up a reading list by code
 
