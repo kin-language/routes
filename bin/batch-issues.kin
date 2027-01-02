@@ -1,3 +1,4 @@
+use App\Routing\MatchCounts;
 use App\Routing\Request;
 use App\Routing\RouteSnapshot;
 use Kin\Cli\Args;
@@ -7,24 +8,43 @@ use Kin\Http\JsonIssue;
 use Kin\IO\Stderr;
 use Kin\IO\Stdin;
 
+#[Json] #[Record] final class CountBatch
+{
+    public List<MatchCounts> $counts;
+}
+
+enum ReportInput: String
+{
+    case Requests = '';
+    case Snapshot = '--snapshot';
+    case Counts = '--counts';
+}
+
 #[Effects(Effect::Args, Effect::Stdin, Effect::Stdout, Effect::Stderr)]
 readonly $args = Args::all();
-if (!$args->isEmpty() && ($args->count() != 1 || ($args[0] ?? '') != '--snapshot')) {
-    Stderr::write("Usage: batch-issues --allow-stdin [-- --snapshot]\n");
+?ReportInput $mode = match (ReportInput::tryFrom($args[0] ?? '')) { Some($input) => $input, None => null };
+if ($mode == null || $args->count() > 1 || (!$args->isEmpty() && $mode == ReportInput::Requests)) {
+    Stderr::write("Usage: batch-issues --allow-stdin [-- --snapshot|--counts]\n");
     return ExitStatus::Usage;
 }
 ?List<JsonIssue> $issues = match (Stdin::readText(maxBytes: 1048576)) {
-    Ok($text) => match ($args->isEmpty()) {
-        true => match (Json::validateEach<Request>($text)) {
+    Ok($text) => match ($mode) {
+        ReportInput::Requests => match (Json::validateEach<Request>($text)) {
             Ok($requests) => [],
             Err($errors) => $errors->map(fn ($error) => JsonIssue::fromJson(
                 $error, paths: ['', '/path', '/method'], rows: true
             )),
         },
-        false => match (Json::validate<RouteSnapshot>($text)) {
+        ReportInput::Snapshot => match (Json::validate<RouteSnapshot>($text)) {
             Ok($snapshot) => [],
             Err($errors) => $errors->map(fn ($error) => JsonIssue::fromJsonRows(
                 $error, at: '/paths', paths: ['']
+            )),
+        },
+        ReportInput::Counts => match (Json::validateRows<CountBatch>($text)) {
+            Ok($batch) => [],
+            Err($errors) => $errors->map(fn ($error) => JsonIssue::fromJsonRows(
+                $error, at: '/counts', paths: ['', '/hits', '/total']
             )),
         },
     },

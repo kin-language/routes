@@ -1080,6 +1080,15 @@ printf '%s\n' '{"paths":["/",false],"method":"PATCH"}' | ./build/batch-issues --
 # [{"code":"wrong_type","path":"/paths/1"},{"code":"unknown_enum","path":null}]
 ```
 
+Use `--counts` to check a list of [match counts](src/Routing/MatchCounts.kin). Each row needs integer `hits` and `total`, with `0 ≤ hits ≤ total`. `Json::validateRows<CountBatch>` checks each row independently, so one report can include both an impossible count and a missing field:
+
+```sh
+printf '%s\n' '{"counts":[{"hits":3,"total":2},{"hits":false},{"hits":0,"total":0}]}' | ./build/batch-issues --allow-stdin -- --counts
+# [{"code":"validation","path":"/counts/0"},{"code":"wrong_type","path":"/counts/1/hits"},{"code":"missing_field","path":"/counts/1/total"}]
+```
+
+The comparison involves both fields, so a failed comparison points to the row. Only the row, `/hits` and `/total` are allowed under `/counts`. The report omits submitted values and internal validator names.
+
 ## Match a batch with optional context
 
 The [snapshot command](bin/snapshot.kin) matches paths offline in input order, including duplicates. `method` applies to the whole batch. Its `Option<HttpMethod>` accepts `GET`, `POST` or `DELETE`. Omitting it selects GET; explicit `null` is invalid.
