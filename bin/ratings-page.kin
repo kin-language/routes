@@ -1,0 +1,73 @@
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Cursor;
+use Kin\Database\Nulls;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class Book
+{
+    public Int $position;
+    public String $title;
+    public ?Int $stars;
+}
+
+#[Json] #[Record] final class RatingPage
+{
+    public List<Book> $items;
+    public List<String> $resume;
+}
+
+function pageResult(List<Book> $items, ?Cursor<?Int> $cursor): RatingPage
+{
+    if ($cursor == null) { return new RatingPage($items, []); }
+    $stars = $cursor->value;
+    if ($stars == null) { return new RatingPage($items, ['unrated', "{$cursor->id}"]); }
+    return new RatingPage($items, ["{$stars}", "{$cursor->id}"]);
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $direction = $args[0] ?? '';
+?Cursor<?Int> $cursor = null;
+if ($args->count() == 3) {
+    $rating = $args[1] ?? '';
+    ?Int $stars = match (Json::decode<Int>($rating)) { Ok($n) => $n, Err($error) => null };
+    if ($rating == 'unrated' || ($stars != null && $stars >= 1 && $stars <= 5)) {
+        $cursor = match (Json::decode<Int>($args[2] ?? '')) {
+            Ok($id) => new Cursor<?Int>($stars, $id), Err($error) => null,
+        };
+    }
+}
+if (($direction != 'after' && $direction != 'before') || ($args->count() != 1 && $cursor == null)) {
+    Stderr::write("Usage: ratings-page --allow-sqlite-live-read=catalog=PATH -- after|before [1..5|unrated POSITION]\n");
+    return ExitStatus::Usage;
+}
+
+?RatingPage $page = match ($direction == 'before') {
+    true => match (Sqlite::livePage<Book>('catalog', Query::table('books')
+        ->leftJoin('book_ratings', 'books.position', 'book_ratings.book_position')
+        ->distinct()->orderByDesc('book_ratings.stars', nulls: Nulls::Last)->orderBy('books.position')
+        ->select(position: 'books.position', title: 'books.title', stars: 'book_ratings.stars'),
+        size: 2, before: $cursor)) {
+        Ok($p) => pageResult($p->items, $p->previous), Err($error) => null,
+    },
+    false => match (Sqlite::livePage<Book>('catalog', Query::table('books')
+        ->leftJoin('book_ratings', 'books.position', 'book_ratings.book_position')
+        ->distinct()->orderByDesc('book_ratings.stars', nulls: Nulls::Last)->orderBy('books.position')
+        ->select(position: 'books.position', title: 'books.title', stars: 'book_ratings.stars'),
+        size: 2, after: $cursor)) {
+        Ok($p) => pageResult($p->items, $p->next), Err($error) => null,
+    },
+};
+?String $json = match ($page) {
+    RatingPage $value => match (Json::encode($value)) { Ok($text) => $text, Err($error) => null },
+    null => null,
+};
+if ($json == null) {
+    Stderr::write("Cannot read ratings page\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;

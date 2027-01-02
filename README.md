@@ -643,6 +643,8 @@ The command chains two `with` calls on `list_entries`. One follows `list_code` t
 ```sh
 kin permissions bin/title-copies.kin
 kin build bin/title-copies.kin
+kin permissions bin/ratings-page.kin
+kin build bin/ratings-page.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-copies.XXXXXXXX)
@@ -654,10 +656,22 @@ kin build bin/title-copies.kin
   # [{"position":1,"title":"Pride & Prejudice"},{"position":2,"title":"The Secret Garden"}]
   ./build/title-copies "$live" -- later
   # [{"position":3,"title":"The Secret Garden"}]
+  ./build/ratings-page "$live" -- after
+  # {"items":[{"position":1,"title":"Pride & Prejudice","stars":5},{"position":2,"title":"The Secret Garden","stars":null}],"resume":["unrated","2"]}
+  ./build/ratings-page "$live" -- after unrated 2
+  # {"items":[{"position":3,"title":"The Secret Garden","stars":null}],"resume":[]}
+  ./build/ratings-page "$live" -- before
+  ./build/ratings-page "$live" -- before unrated 2
 )
 ```
 
 For position 2, position 1 is earlier and position 3 has the same title. Neither satisfies both conditions, so position 2 stays in `first`. `whereExists` requires one row with both an equal title (indexed by `books_title`) and a lower position. `whereNotExists` selects the opposite set.
+
+### Page through ratings with unrated books last
+
+[ratings-page](bin/ratings-page.kin) keeps every copy with a `leftJoin`. It sorts by `book_ratings.stars` descending with `nulls: Nulls::Last`, then by `books.position` ascending. Each page keeps that order, even when `before` starts at the end.
+
+Pass both `resume` strings as separate arguments until the array is empty. A rating is `1` through `5` or `unrated`. Omitting the pair starts a traversal. Passing `unrated 2` builds `new Cursor<?Int>(null, 2)`: `after` returns the remaining unrated copy at position 3, while `before` returns the five-star book at position 1.
 
 ## Edit the featured shelf offline
 
