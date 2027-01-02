@@ -24,13 +24,13 @@ if ($position == null || $args->count() <= $firstCode || $args->count() > $first
 }
 ?List<String> $expected = match ($toggle) {
     false => [],
-    true => match (Json::decode<List<String>>($args[2] ?? '')) {
+    true => match (Json::decode<List<String>>($args[2] ?? '', maxBytes: 32)) {
         Ok($list) => $list,
         Err($error) => null,
     },
 };
-if ($expected == null) {
-    Stderr::write("Expected attached tags must be a JSON array of codes, or [] for none\n");
+if ($expected == null || $expected->any(fn ($code) => $code == '')) {
+    Stderr::write("Expected a JSON array of tag codes (1 to 32 UTF-8 bytes each), or [] for none\n");
     return ExitStatus::Usage;
 }
 MutableList<String> $codes = [];

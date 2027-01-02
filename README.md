@@ -225,6 +225,8 @@ Use [sync-tags](bin/sync-tags.kin) with `add` to add missing tags or `toggle` to
 
 For `toggle POSITION EXPECTED_JSON CODE ...`, pass a JSON array of the selected codes you saw attached, or `[]` if none were attached. Kin checks this `expectedAttached` list against current membership before changing anything. The guard does not compare priorities or detect changes that have already been reversed.
 
+Each expected code must be 1 to 32 UTF-8 bytes, just like each selected code. `Json::decode<List<String>>` applies `maxBytes: 32` after decoding escapes, so `é` and `\u00e9` both count as two bytes. An empty or oversized code exits 2 before the transaction. A valid but stale selection exits 1 without changing any tags.
+
 ```sh
 kin permissions bin/book-tag.kin
 kin build bin/book-tag.kin
