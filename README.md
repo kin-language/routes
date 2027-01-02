@@ -382,6 +382,8 @@ The final command, [tag-summary](bin/tag-summary.kin), uses `withAggregate` to s
 ```sh
 kin permissions bin/add-to-list.kin
 kin build bin/add-to-list.kin
+kin permissions bin/list-books.kin
+kin build bin/list-books.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-entry.XXXXXXXX)
@@ -392,12 +394,19 @@ kin build bin/add-to-list.kin
   ./build/add-to-list "$write" -- A 1
   ./build/add-to-list "$write" -- A new 'A Room with a View'
   # Book position: 3, entry ID: 5
+  live="--allow-sqlite-live-read=catalog=$catalog/books.db"
+  ./build/list-books "$live" -- 01 A
+  # [{"position":1,"title":"Pride & Prejudice"},{"position":2,"title":"The Secret Garden"},{"position":3,"title":"A Room with a View"}]
+  ./build/list-books "$live"
+  # []
 )
 ```
 
 The first command creates two rows: an entry for *The Secret Garden* on list `A` and a four-star rating. The second adds *Pride & Prejudice* without changing its five-star rating. Lists allow repeated entries, so running the second command again adds another copy.
 
 `LIST_CODE new TITLE` creates an unfeatured book and adds it to the list. Each call creates a distinct book, even if the title already exists. The transaction uses `insertGetId` with `column: 'position'` for the book, then passes that position to `ReadingListRelation::Entries->create` and gets the entry’s `id` back. It needs only the existing write grant. The command prints both IDs after commit. If the list doesn’t exist, SQLite rolls back the book too.
+
+[list-books](bin/list-books.kin) combines up to 256 list codes in shelf order. Lists `01` and `A` share two books, so their five entries produce three books. `distinct()` compares the projected position and title. Repeating a book within a list or across lists returns it once, while different positions with the same title stay separate. The command fails without partial output above 100 distinct books. With no codes, `whereIn` matches nothing.
 
 ## Look up a reading list by code
 

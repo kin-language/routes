@@ -1,0 +1,44 @@
+use App\Catalog\ListEntryRelation;
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\Database\SqliteFailure;
+use Kin\Database\SqliteLiveFailure;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class Book
+{
+    public Int $position;
+    public String $title;
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $codes = Args::all();
+if ($codes->count() > 256 || $codes->any(fn ($code) => $code == '' || $code->byteLength() > 32)) {
+    Stderr::write("Usage: list-books --allow-sqlite-live-read=catalog=PATH -- [LIST_CODE ...] (up to 256 codes, 1 to 32 UTF-8 bytes each)\n");
+    return ExitStatus::Usage;
+}
+
+readonly $result = Sqlite::liveAll<Book>('catalog', Query::table('list_entries')
+    ->join(ListEntryRelation::Book)
+    ->whereIn('list_entries.list_code', $codes)
+    ->distinct()->orderBy('books.position')
+    ->select(position: 'books.position', title: 'books.title'), maxRows: 100);
+readonly ($ok, $message) = match ($result) {
+    Ok($rows) => match (Json::encode($rows)) {
+        Ok($json) => (true, $json),
+        Err($error) => (false, 'Cannot encode books'),
+    },
+    Err(SqliteLiveFailure::Busy) => (false, 'Catalog is busy'),
+    Err(SqliteLiveFailure::Read($error)) => match ($error == SqliteFailure::TooManyRows) {
+        true => (false, 'Selected lists exceed 100 distinct books'),
+        false => (false, 'Cannot read books'),
+    },
+};
+if (!$ok) {
+    Stderr::write("{$message}\n");
+    return ExitStatus::Failure;
+}
+echo $message . "\n";
+return ExitStatus::Success;
