@@ -386,6 +386,8 @@ kin permissions bin/list-books.kin
 kin build bin/list-books.kin
 kin permissions bin/list-books-page.kin
 kin build bin/list-books-page.kin
+kin permissions bin/list-tag-page.kin
+kin build bin/list-tag-page.kin
 (
   set -eu
   catalog=$(mktemp -d /dev/shm/routes-entry.XXXXXXXX)
@@ -407,6 +409,12 @@ kin build bin/list-books-page.kin
   # {"items":[{"position":3,"title":"A Room with a View"}],"resume":null}
   ./build/list-books-page "$live" -- before '["01","A"]'
   # {"items":[{"position":2,"title":"The Secret Garden"},{"position":3,"title":"A Room with a View"}],"resume":2}
+  ./build/list-tag-page "$live" -- after A classic
+  # {"items":[{"position":1,"title":"Pride & Prejudice","priority":1},{"position":2,"title":"The Secret Garden","priority":0}],"resume":2}
+  ./build/list-tag-page "$live" -- after A classic 2
+  # {"items":[{"position":3,"title":"A Room with a View","priority":null}],"resume":null}
+  ./build/list-tag-page "$live" -- before A classic
+  # {"items":[{"position":2,"title":"The Secret Garden","priority":0},{"position":3,"title":"A Room with a View","priority":null}],"resume":2}
 )
 ```
 
@@ -419,6 +427,12 @@ The first command creates two rows: an entry for *The Secret Garden* on list `A`
 [list-books-page](bin/list-books-page.kin) reads two distinct books at a time. Pass `after` to start at the lowest position or `before` to start at the highest. Keep the direction and JSON array unchanged and pass `resume` as the last argument until it’s `null`. Both directions display each page in ascending order. The array accepts up to 255 codes, leaving one binding for the cursor.
 
 The cursor uses `books.position` because it identifies a book across all matching entries. Kin checks for another distinct book before returning a cursor. If the lists only contain repeated entries for two books, the first page is full and `resume` is `null`.
+
+### Check one tag across a reading list
+
+[list-tag-page](bin/list-tag-page.kin) takes `after|before LIST_CODE TAG_CODE [POSITION]`. Keep the list and tag fixed as you follow `resume`. A priority of `0` means the book has the tag without a highlight. `null` means the book has no assignment for that tag, even if it has other tags.
+
+`lookup` follows the indexed `list_entries.book_position` to `books.position`. The `leftJoin` matches that position to `book_tags.book_position`, and `onValue` fixes `book_tags.tag_code`. Together they cover the unique `book_tag_pair` index, so each book has at most one matching priority. Putting the tag in `where` would drop books without that tag.
 
 ## Look up a reading list by code
 

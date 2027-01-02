@@ -1,0 +1,63 @@
+use Kin\Cli\Args;
+use Kin\Cli\ExitStatus;
+use Kin\Database\Query;
+use Kin\Database\Sqlite;
+use Kin\IO\Stderr;
+
+#[Row] #[Json] #[Record] final class ListBook
+{
+    public Int $position;
+    public String $title;
+    public ?Int $priority;
+}
+
+#[Json] #[Record] final class TagPage
+{
+    public List<ListBook> $items;
+    public ?Int $resume;
+}
+
+#[Effects(Effect::Args, Effect::SqliteLiveRead, Effect::Stdout, Effect::Stderr)]
+readonly $args = Args::all();
+readonly $direction = $args[0] ?? '';
+readonly $list = $args[1] ?? '';
+readonly $tag = $args[2] ?? '';
+?Int $cursor = match (Json::decode<Int>($args[3] ?? '')) {
+    Ok($position) => $position, Err($error) => null,
+};
+if (($direction != 'after' && $direction != 'before') || $list == '' || $list->byteLength() > 32 ||
+    $tag == '' || $tag->byteLength() > 32 || ($args->count() != 3 && ($args->count() != 4 || $cursor == null))) {
+    Stderr::write("Usage: list-tag-page --allow-sqlite-live-read=catalog=PATH -- after|before LIST_CODE TAG_CODE [POSITION]\n");
+    return ExitStatus::Usage;
+}
+
+?TagPage $page = match ($direction == 'before') {
+    true => match (Sqlite::livePage<ListBook>('catalog', Query::table('list_entries')
+        ->lookup('books', 'list_entries.book_position', 'books.position')
+        ->leftJoin('book_tags', 'books.position', 'book_tags.book_position')
+        ->onValue('book_tags.tag_code', $tag)->where('list_entries.list_code', $list)
+        ->distinct()->orderBy('books.position')
+        ->select(position: 'books.position', title: 'books.title', priority: 'book_tags.priority'),
+        size: 2, before: $cursor)) {
+        Ok($p) => new TagPage($p->items, $p->previous), Err($error) => null,
+    },
+    false => match (Sqlite::livePage<ListBook>('catalog', Query::table('list_entries')
+        ->lookup('books', 'list_entries.book_position', 'books.position')
+        ->leftJoin('book_tags', 'books.position', 'book_tags.book_position')
+        ->onValue('book_tags.tag_code', $tag)->where('list_entries.list_code', $list)
+        ->distinct()->orderBy('books.position')
+        ->select(position: 'books.position', title: 'books.title', priority: 'book_tags.priority'),
+        size: 2, after: $cursor)) {
+        Ok($p) => new TagPage($p->items, $p->next), Err($error) => null,
+    },
+};
+?String $json = match ($page) {
+    TagPage $value => match (Json::encode($value)) { Ok($text) => $text, Err($error) => null },
+    null => null,
+};
+if ($json == null) {
+    Stderr::write("Cannot read list tag priorities\n");
+    return ExitStatus::Failure;
+}
+echo $json . "\n";
+return ExitStatus::Success;
